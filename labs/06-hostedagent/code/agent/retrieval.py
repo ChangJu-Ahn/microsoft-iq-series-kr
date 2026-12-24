@@ -18,15 +18,19 @@ SOURCES = {
         "ks-quality-fabric-v2": "fabricDataAgent",
         "ks-quality-workiq-v2": "workIQ",
     },
+    "ontology": {
+        "ks-fabric-ontology-v2": "fabricOntology",
+    },
 }
 
 
 def kb_name(kb: str) -> str:
     if kb not in SOURCES:
-        raise ValueError("공정 또는 품질 KB를 선택하세요.")
+        raise ValueError("공정·품질·온톨로지 KB 중 하나를 선택하세요.")
     names = {
         "process": os.getenv("PROCESS_KB_NAME", "process-assistance-kb-v2"),
         "quality": os.getenv("QUALITY_KB_NAME", "quality-investigation-kb-v2"),
+        "ontology": os.getenv("ONTOLOGY_KB_NAME", "fabric-ontology-kb-v2"),
     }
     if not re.fullmatch(r"[a-z0-9-]+", names[kb]):
         raise ValueError("KB 이름 형식이 올바르지 않습니다.")
@@ -50,8 +54,9 @@ def make_request(kb: str, question: str, search_token: str, workiq_token: str,
     if not search_token or (kb == "quality" and not workiq_token):
         raise ValueError("필요한 사용자 위임 토큰이 없습니다. 다시 로그인하세요.")
     headers = {"Authorization": f"Bearer {search_token}"}
-    if kb == "quality":
+    if kb in ("quality", "ontology"):
         headers["x-ms-query-source-authorization"] = search_token
+    if kb == "quality":
         headers["x-ms-query-work-iq-source-authorization"] = workiq_token
     body = {
         "messages": [{"role": "user", "content": [{"type": "text", "text": question}]}],

@@ -6,6 +6,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+QUALITY_KB = {"name": "quality-investigation-kb-v2", "models": [{"kind": "azureOpenAI", "azureOpenAIParameters": {
+    "resourceUri": "https://r.openai.azure.com", "deploymentId": "gpt-6.1-sol",
+    "modelName": "gpt-6.1-sol", "apiKey": "x", "authIdentity": None}}]}
 
 
 class RetrievalTests(unittest.TestCase):
@@ -89,6 +92,61 @@ class RetrievalTests(unittest.TestCase):
         self.assertEqual("search-token", headers["x-ms-query-source-authorization"])
         self.assertEqual("work-token", headers["x-ms-query-work-iq-source-authorization"])
         self.assertNotIn("token", json.dumps(body))
+
+    def test_ontology_request_uses_search_token_as_source_authorization(self):
+        from agent.retrieval import make_request
+        path, body, headers = make_request("ontology", "질문", "search-token", "")
+        self.assertIn("fabric-ontology-kb-v2", path)
+        self.assertEqual([{"knowledgeSourceName": "ks-fabric-ontology-v2", "kind": "fabricOntology",
+                           "includeReferences": True, "includeReferenceSourceData": True}],
+                         body["knowledgeSourceParams"])
+        self.assertEqual("search-token", headers["x-ms-query-source-authorization"])
+        self.assertNotIn("x-ms-query-work-iq-source-authorization", headers)
+
+    def test_ontology_definitions_copy_quality_model_without_keys(self):
+        from ontology_kb import definitions
+        ks, kb = definitions(QUALITY_KB)
+        self.assertEqual("fabricOntology", ks["kind"])
+        self.assertEqual("886f686b-1a26-421a-95fc-fd89ef0b0ba8", ks["fabricOntologyParameters"]["workspaceId"])
+        self.assertEqual("56278809-a31a-48ab-9584-ba258861d97f", ks["fabricOntologyParameters"]["ontologyId"])
+        self.assertEqual([{"name": "ks-fabric-ontology-v2"}], kb["knowledgeSources"])
+        self.assertEqual("gpt-6.1-sol", kb["models"][0]["azureOpenAIParameters"]["modelName"])
+        self.assertIsNone(kb["models"][0]["azureOpenAIParameters"]["apiKey"])
+        self.assertEqual("x", QUALITY_KB["models"][0]["azureOpenAIParameters"]["apiKey"])
+        self.assertEqual({"kind": "medium"}, kb["retrievalReasoningEffort"])
+        self.assertEqual("answerSynthesis", kb["outputMode"])
+
+    def test_ontology_drift_reports_mismatch_only(self):
+        from ontology_kb import definitions, drift
+        ks, kb = definitions(QUALITY_KB)
+        self.assertEqual([], drift(ks, ks))
+        self.assertEqual([], drift({**kb, "@odata.etag": "x", "description": "changed"}, kb))
+        other = {**ks, "fabricOntologyParameters": {**ks["fabricOntologyParameters"], "ontologyId": "x"}}
+        self.assertEqual(["fabricOntologyParameters.ontologyId"], drift(other, ks))
+        self.assertEqual(["models.modelName"], drift({**kb, "models": [
+            {"kind": "azureOpenAI", "azureOpenAIParameters": {"modelName": "gpt-5.2"}}]}, kb))
+
+    def test_ontology_reference_is_attributed_and_previewed(self):
+        sys.path.insert(0, str(ROOT / "agent"))
+        sys.path.insert(0, str(ROOT.parents[1] / "05-foundry-iq/helper/code"))
+        from agent.retrieval import assess
+        from trace_view import debug_trace
+        result = {
+            "response": [{"content": [{"type": "text", "text": "연결된 NCR은 32건입니다. [ref_id:0]"}]}],
+            "activity": [{"type": "modelQueryPlanning", "id": 0, "elapsedMs": 1944},
+                         {"type": "fabricOntology", "id": 1, "knowledgeSourceName": "ks-fabric-ontology-v2",
+                          "count": 1},
+                         {"type": "agenticReasoning", "id": 3, "retrievalReasoningEffort": {"kind": "medium"}}],
+            "references": [{"type": "fabricOntology", "id": "0", "activitySource": 1,
+                            "sourceData": {"fabricAnswer": "EQP-CMP01 처리 로트에 연결된 NCR은 32건",
+                                           "fabricRawData": "[]"}}],
+        }
+        report = assess("ontology", result, 200)
+        self.assertTrue(report["passed"])
+        self.assertEqual(1, report["sources"][0]["cited"])
+        reference = debug_trace(result)["references"][0]
+        self.assertEqual("available", reference["sourceContentStatus"])
+        self.assertIn("32건", reference["sourcePreview"])
 
     def test_quality_requires_workiq_token(self):
         from agent.retrieval import make_request
