@@ -17,7 +17,7 @@ import msal
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal
 
-from questions import load_questions
+from questions import ONTOLOGY_QUESTIONS, load_questions
 from agent.retrieval import ReasoningEffort
 from catalog import fetch_catalog
 from scenario import content_directory, DIAGRAMS
@@ -242,7 +242,7 @@ def me(request: Request):
 @app.get("/api/questions")
 def questions(request: Request):
     session_for(request)
-    return load_questions()
+    return load_questions() + ONTOLOGY_QUESTIONS
 
 
 @app.post("/auth/logout")
@@ -257,7 +257,7 @@ def logout(request: Request):
 
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    kb: Literal["process", "quality"]
+    kb: Literal["process", "quality", "ontology", "auto"]
     question: str = Field(min_length=1, max_length=6000)
     reasoning_effort: ReasoningEffort = "medium"
 
@@ -271,7 +271,7 @@ def user_token(session: dict, resource: str) -> str:
 
 
 @app.get("/api/knowledge-base")
-async def knowledge_base(request: Request, kb: Literal["process", "quality"]):
+async def knowledge_base(request: Request, kb: Literal["process", "quality", "ontology"]):
     session = session_for(request)
     token = await asyncio.to_thread(user_token, session, "search")
     try:
@@ -295,14 +295,14 @@ async def chat(request: Request):
     try:
         data = ChatRequest.model_validate(await request.json())
     except (ValueError, ValidationError):
-        raise HTTPException(400, "KB, low/medium 추론 강도 및 1~6000자 질문을 확인하세요.") from None
+        raise HTTPException(400, "KB(공정·품질·온톨로지·자동), low/medium 추론 강도 및 1~6000자 질문을 확인하세요.") from None
     if session.get("busy"):
         raise HTTPException(429, "진행 중인 질문을 완료하거나 취소하세요.")
     session["busy"] = True
     prepared = False
     try:
         search = await asyncio.to_thread(user_token, session, "search")
-        workiq = await asyncio.to_thread(user_token, session, "workiq") if data.kb == "quality" else ""
+        workiq = await asyncio.to_thread(user_token, session, "workiq") if data.kb in ("quality", "auto") else ""
         endpoint = os.environ.get("HOSTED_AGENT_ENDPOINT", "")
         if not endpoint.startswith("https://") or urlparse(endpoint).hostname != urlparse(
             os.environ.get("FOUNDRY_PROJECT_ENDPOINT", "")

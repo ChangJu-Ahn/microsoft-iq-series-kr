@@ -6,6 +6,11 @@ import os
 from pathlib import Path
 
 NOTEBOOK = (Path(__file__).resolve().parent / "../../05-foundry-iq/kb_retrieve_test.ipynb").resolve()
+# 노트북에는 없는 온톨로지 KB 예시입니다. 기존 시나리오의 식별자만 사용합니다.
+ONTOLOGY_QUESTIONS = [
+    {"kb": "ontology", "question": "LOT0004와 연결된 설비·검사·처분 관계를 보여줘."},
+    {"kb": "ontology", "question": "EQP-CMP01 설비에서 처리된 로트와 연결된 NCR을 알려줘."},
+]
 
 
 def load_questions(path: Path = NOTEBOOK) -> list[dict[str, str]]:

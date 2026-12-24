@@ -30,6 +30,26 @@ class WebTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             ChatRequest(kb="quality", question="q", reasoning_effort="high")
 
+    def test_chat_request_accepts_auto_and_ontology(self):
+        from web import ChatRequest
+        from pydantic import ValidationError
+        self.assertEqual("auto", ChatRequest(kb="auto", question="q").kb)
+        self.assertEqual("ontology", ChatRequest(kb="ontology", question="q").kb)
+        with self.assertRaises(ValidationError):
+            ChatRequest(kb="warehouse", question="q")
+
+    def test_delegated_tokens_follow_requested_kb(self):
+        self.web.sessions["valid"] = {"expires": time.time() + 60, "account": {"username": "demo"}, "csrf": "csrf"}
+        self.client.cookies.set("iq_session", "valid")
+        headers = {"origin": "http://localhost:8000", "x-csrf-token": "csrf"}
+        for kb, expected in (("auto", ["search", "workiq"]), ("ontology", ["search"]), ("quality", ["search", "workiq"])):
+            requested = []
+            with patch("web.user_token", side_effect=lambda session, resource: requested.append(resource) or "t"), \
+                    patch.dict(os.environ, {"HOSTED_AGENT_ENDPOINT": ""}):
+                response = self.client.post("/api/chat", headers=headers, json={"kb": kb, "question": "q"})
+            self.assertEqual(503, response.status_code)
+            self.assertEqual(expected, requested, kb)
+
     def test_catalog_only_returns_descriptions_not_connection_secrets(self):
         import httpx
         from catalog import fetch_catalog
@@ -175,7 +195,7 @@ class WebTests(unittest.TestCase):
         self.assertNotIn('<select id="sample"', response.text)
 
     def test_question_api_returns_current_notebook_catalog(self):
-        from questions import load_questions
+        from questions import ONTOLOGY_QUESTIONS, load_questions
         self.web.sessions["questions"] = {
             "expires": time.time() + 60,
             "account": {"username": "test@example.test"},
@@ -183,9 +203,25 @@ class WebTests(unittest.TestCase):
         self.client.cookies.set("iq_session", "questions")
         response = self.client.get("/api/questions")
         self.assertEqual(200, response.status_code)
-        self.assertEqual(load_questions(), response.json())
-        self.assertEqual(["process"] * 3 + ["quality"] * 4,
+        self.assertEqual(load_questions() + ONTOLOGY_QUESTIONS, response.json())
+        self.assertEqual(["process"] * 3 + ["quality"] * 4 + ["ontology"] * 2,
                          [question["kb"] for question in response.json()])
+
+    def test_question_api_appends_ontology_to_packaged_questions(self):
+        import json
+        import tempfile
+        from questions import ONTOLOGY_QUESTIONS
+        self.web.sessions["questions"] = {"expires": time.time() + 60, "account": {"username": "t@example.test"}}
+        self.client.cookies.set("iq_session", "questions")
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "q.json"
+            path.write_text(json.dumps([{"kb": "process", "question": "공정 질문"}]), encoding="utf-8")
+            with patch.dict(os.environ, {"QUESTION_SET_PATH": str(path)}):
+                response = self.client.get("/api/questions")
+        self.assertEqual([{"kb": "process", "question": "공정 질문"}] + ONTOLOGY_QUESTIONS, response.json())
+        self.assertEqual(["LOT0004와 연결된 설비·검사·처분 관계를 보여줘.",
+                          "EQP-CMP01 설비에서 처리된 로트와 연결된 NCR을 알려줘."],
+                         [item["question"] for item in ONTOLOGY_QUESTIONS])
 
     def test_callback_rejects_unknown_state(self):
         self.assertEqual(400, self.client.get("/auth/callback?state=forged&code=bogus").status_code)
