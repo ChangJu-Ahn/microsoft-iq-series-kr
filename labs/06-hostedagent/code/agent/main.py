@@ -15,15 +15,19 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse, StreamingResponse
 
+from decision import ROUTE_THRESHOLD, DecisionError, guard_answer, route_kb
 from retrieval import ReasoningEffort, answer_text, assess, make_request, search_endpoint
 from trace_view import debug_trace
 
 logger = logging.getLogger("iq-demo")
+DECISION_STAGE_SECONDS = 15
+DECISION_ERRORS = (DecisionError, httpx.HTTPError, ClientAuthenticationError, TimeoutError)
+KB_LABELS = {"process": "공정", "quality": "품질", "ontology": "온톨로지"}
 
 
 class Invocation(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    kb: Literal["process", "quality"]
+    kb: Literal["process", "quality", "ontology", "auto"]
     question: str = Field(min_length=1, max_length=6000)
     reasoning_effort: ReasoningEffort = "medium"
 
@@ -32,7 +36,11 @@ def validate_request(data: object, headers: Mapping[str, str]):
     invocation = Invocation.model_validate(data)
     search = headers.get("x-client-search-authorization", "")
     workiq = headers.get("x-client-workiq-authorization", "")
-    make_request(invocation.kb, invocation.question, search, workiq, reasoning_effort=invocation.reasoning_effort)
+    if invocation.kb == "auto":
+        if not search or not workiq:
+            raise ValueError("자동 선택에는 Search·Work IQ 사용자 위임 헤더가 모두 필요합니다.")
+    else:
+        make_request(invocation.kb, invocation.question, search, workiq, reasoning_effort=invocation.reasoning_effort)
     return invocation, search, workiq
 
 
@@ -58,6 +66,7 @@ def answer_instructions(kb: str) -> str:
         "process": "MES 현장 사실, 내부 매뉴얼 기준, Web IQ의 공개 기술 설명을 구분하세요.",
         "quality": "Fabric 운영 상태, 작업지시서·인수인계서의 내부 조치 이력, Work IQ 협업 요청을 구분하세요. "
                    "작업지시서·인수인계서는 내부 문서입니다. 해당 문서를 공개 자료로 분류하지 마세요.",
+        "ontology": "Fabric IQ 온톨로지의 엔터티·관계 조회 결과입니다. 관계로 연결된 사실과 원인 판단을 구분하세요.",
     }
     return (
         "당신은 CJ전자 워크숍의 Foundry IQ 근거 설명 에이전트입니다. 한국어로 답하세요. "
@@ -101,8 +110,28 @@ async def generate_answer(question: str, result: dict, report: dict) -> AsyncIte
 
 async def stream_answer(kb: str, question: str, search: str, workiq: str,
                         *, reasoning_effort: ReasoningEffort = "medium",
-                        retrieve=retrieve_kb, generate=generate_answer) -> AsyncGenerator[str, None]:
+                        retrieve=retrieve_kb, generate=generate_answer,
+                        route=route_kb, guard=guard_answer) -> AsyncGenerator[str, None]:
     started = time.monotonic()
+    route_report = None
+    if kb == "auto":
+        yield event("status", {"stage": "routing", "message": "Decision-1.1이 질문에 맞는 Knowledge Base를 고릅니다."})
+        try:
+            route_report = await asyncio.wait_for(route(question), DECISION_STAGE_SECONDS)
+        except DECISION_ERRORS as exc:
+            status = getattr(exc, "http_status", None)
+            logger.error("route_failed type=%s status=%s", type(exc).__name__, status)
+            yield event("error", {"code": "route_failed", "http_status": status,
+                                  "message": "Decision-1.1 KB 자동 선택이 실패했습니다. KB를 직접 선택하세요."})
+            return
+        yield event("route", route_report)
+        if route_report["probability"] < ROUTE_THRESHOLD:
+            shares = "·".join(f"{KB_LABELS[name]} {value * 100:.1f}%"
+                              for name, value in route_report["probabilities"].items())
+            yield event("error", {"code": "route_uncertain", "http_status": None,
+                                  "message": f"자동 선택 신뢰도가 낮습니다({shares}). KB를 직접 선택하세요."})
+            return
+        kb = route_report["kb"]
     yield event("status", {"stage": "retrieving", "reasoning_effort": reasoning_effort,
                           "message": f"Foundry IQ에서 {reasoning_effort} 강도로 근거를 조회합니다."})
     try:
@@ -128,16 +157,25 @@ async def stream_answer(kb: str, question: str, search: str, workiq: str,
                 yield event("delta", {"text": text})
         if not chunks:
             raise RuntimeError("모델 답변이 비어 있습니다.")
+        generation_seconds = round(time.monotonic() - generation_started, 3)
+        try:
+            guard_report = await asyncio.wait_for(guard("".join(chunks)), DECISION_STAGE_SECONDS)
+        except DECISION_ERRORS as exc:
+            logger.error("guard_failed type=%s status=%s", type(exc).__name__, getattr(exc, "http_status", None))
+            guard_report = {"available": False, "code": type(exc).__name__,
+                            "http_status": getattr(exc, "http_status", None)}
+        yield event("guard", guard_report)
         final_result = {**result, "response": [{"content": [{"type": "text", "text": "".join(chunks)}]}]}
         final_report = assess(kb, final_result, status)
         final_report["passed"] = final_report["passed"] and all(s["cited"] for s in final_report["sources"])
         yield event("done", {
+            "kb": kb, "route": route_report, "guard": guard_report,
             "evidence": final_report, "delta_count": len(chunks),
             "reasoning_effort": reasoning_effort,
             "observed_reasoning_efforts": trace["observed_reasoning_efforts"],
             "trace_metrics": trace["metrics"],
             "retrieval_seconds": retrieval_seconds,
-            "generation_seconds": round(time.monotonic() - generation_started, 3),
+            "generation_seconds": generation_seconds,
             "first_delta_seconds": first_delta,
             "elapsed_seconds": round(time.monotonic() - started, 3),
         })

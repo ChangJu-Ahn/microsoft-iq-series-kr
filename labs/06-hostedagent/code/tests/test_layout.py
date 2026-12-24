@@ -64,6 +64,7 @@ class LayoutTests(unittest.TestCase):
                     "FOUNDRY_PROJECT_ENDPOINT": "https://example.services.ai.azure.com/api/projects/test",
                     "HOSTED_AGENT_NAME": "test",
                     "AZURE_AI_MODEL_DEPLOYMENT_NAME": "test",
+                    "DECISION_DEPLOYMENT_NAME": "decision-test",
                     "SEARCH_ENDPOINT": "https://example.search.windows.net",
                 }):
             agents = client.return_value.__enter__.return_value.agents
@@ -73,10 +74,12 @@ class LayoutTests(unittest.TestCase):
             deploy.main()
 
         with zipfile.ZipFile(io.BytesIO(uploaded[0])) as archive:
-            self.assertEqual({"main.py", "retrieval.py", "trace_view.py", "requirements.txt",
+            self.assertEqual({"main.py", "retrieval.py", "trace_view.py", "decision.py", "requirements.txt",
                               "retrieval_trace.py"}, set(archive.namelist()))
             helper = LAB.parent / "05-foundry-iq/helper/code/retrieval_trace.py"
             self.assertEqual(helper.read_bytes(), archive.read("retrieval_trace.py"))
+        environment = agents.create_version_from_code.call_args.kwargs["definition"].environment_variables
+        self.assertEqual("decision-test", environment["DECISION_DEPLOYMENT_NAME"])
         self.assertTrue(write.call_args_list)
         self.assertTrue(all(call.args[0] == LAB / "logs/deployment.json" for call in write.call_args_list))
 

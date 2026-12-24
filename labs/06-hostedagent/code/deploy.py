@@ -24,13 +24,13 @@ def main():
     name = os.environ["HOSTED_AGENT_NAME"]
     payload = io.BytesIO()
     with zipfile.ZipFile(payload, "w", zipfile.ZIP_DEFLATED) as archive:
-        for filename in ["main.py", "retrieval.py", "trace_view.py", "requirements.txt"]:
+        for filename in ["main.py", "retrieval.py", "trace_view.py", "decision.py", "requirements.txt"]:
             archive.write(ROOT / "agent" / filename, filename)
         archive.write(ROOT.parents[1] / "05-foundry-iq/helper/code/retrieval_trace.py", "retrieval_trace.py")
     code = payload.getvalue()
     digest = hashlib.sha256(code).hexdigest()
     environment = {key: os.environ[key] for key in [
-        "FOUNDRY_PROJECT_ENDPOINT", "AZURE_AI_MODEL_DEPLOYMENT_NAME", "SEARCH_ENDPOINT",
+        "FOUNDRY_PROJECT_ENDPOINT", "AZURE_AI_MODEL_DEPLOYMENT_NAME", "DECISION_DEPLOYMENT_NAME", "SEARCH_ENDPOINT",
     ]}
     environment["OTEL_SDK_DISABLED"] = "true"
     with AIProjectClient(endpoint=endpoint, credential=credential, allow_preview=True) as project, \
