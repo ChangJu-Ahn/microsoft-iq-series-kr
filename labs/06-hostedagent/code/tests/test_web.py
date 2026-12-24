@@ -230,7 +230,7 @@ class WebTests(unittest.TestCase):
             with patch.dict(os.environ, {"QUESTION_SET_PATH": str(path)}):
                 response = self.client.get("/api/questions")
         self.assertEqual([{"kb": "process", "question": "공정 질문"}] + ONTOLOGY_QUESTIONS, response.json())
-        self.assertEqual(["LOT0004와 연결된 설비·검사·처분 관계를 보여줘.",
+        self.assertEqual(["NCR-2026-0009와 연결된 로트·검사·처분 관계를 보여줘.",
                           "EQP-CMP01 설비에서 처리된 로트와 연결된 NCR을 알려줘."],
                          [item["question"] for item in ONTOLOGY_QUESTIONS])
 
