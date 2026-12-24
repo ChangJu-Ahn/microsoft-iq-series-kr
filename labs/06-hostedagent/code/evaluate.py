@@ -14,7 +14,7 @@ from azure.identity.aio import AzureCliCredential
 from dotenv import load_dotenv
 import httpx
 
-from questions import load_questions, NOTEBOOK
+from questions import ONTOLOGY_QUESTIONS, load_questions, NOTEBOOK
 
 ROOT = Path(__file__).resolve().parent
 
@@ -33,10 +33,12 @@ async def read_events(response):
         raise ValueError("완료되지 않은 SSE 프레임입니다.")
 
 
-async def main(efforts: list[str], output: Path):
+async def main(efforts: list[str], output: Path, *, auto_route: bool = False, only: list[int] | None = None):
     load_dotenv(ROOT / ".env")
-    questions = [{**case, "reasoning_effort": effort}
-                 for case in load_questions() for effort in efforts]
+    cases = load_questions() + ONTOLOGY_QUESTIONS
+    if only:
+        cases = [cases[index] for index in only]
+    questions = [{**case, "reasoning_effort": effort} for case in cases for effort in efforts]
     report = {
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "notebook_sha256": hashlib.sha256(NOTEBOOK.read_bytes()).hexdigest(),
@@ -45,7 +47,10 @@ async def main(efforts: list[str], output: Path):
     }
     async with AzureCliCredential(subscription=os.environ["AZURE_SUBSCRIPTION_ID"]) as credential:
         for case in questions:
-            row = {"kb": case["kb"], "reasoning_effort": case["reasoning_effort"],
+            expected_kb = case["kb"]
+            if auto_route:
+                case = {**case, "kb": "auto"}
+            row = {"kb": case["kb"], "expected_kb": expected_kb, "reasoning_effort": case["reasoning_effort"],
                    "question_sha256": hashlib.sha256(case["question"].encode()).hexdigest()}
             started = time.monotonic()
             chunks = []
@@ -54,7 +59,7 @@ async def main(efforts: list[str], output: Path):
                 ai = await credential.get_token("https://ai.azure.com/.default")
                 search = await credential.get_token("https://search.azure.com/.default")
                 headers = {"Authorization": f"Bearer {ai.token}", "x-client-search-authorization": search.token}
-                if case["kb"] == "quality":
+                if case["kb"] in ("quality", "auto"):
                     work = await credential.get_token(f"api://{os.environ['WORKIQ_APP_ID']}/.default")
                     headers["x-client-workiq-authorization"] = work.token
                 async with httpx.AsyncClient(timeout=httpx.Timeout(660, connect=30)) as client:
@@ -69,6 +74,11 @@ async def main(efforts: list[str], output: Path):
                                 chunks.append(data["text"])
                             elif name == "evidence":
                                 row["retrieval"] = data
+                            elif name == "route":
+                                row["route"] = data
+                                row["routed_kb_matches"] = data.get("kb") == expected_kb
+                            elif name == "guard":
+                                row["guard"] = data
                             elif name == "trace":
                                 row["trace_metrics"] = data["metrics"]
                                 row["trace_available"] = data["available"]
@@ -80,8 +90,11 @@ async def main(efforts: list[str], output: Path):
                             elif name == "error":
                                 terminal = "error"
                                 row["error"] = data
+                row["evidence_passed"] = terminal == "done" and bool(row["completion"]["evidence"]["passed"])
                 row["status"] = "passed" if (
-                    terminal == "done" and chunks and row["completion"]["evidence"]["passed"]
+                    terminal == "done" and chunks and row["evidence_passed"]
+                    and (not auto_route or row.get("routed_kb_matches"))
+                    and row.get("guard", {}).get("available") and not row["guard"].get("flagged")
                     and row.get("trace_available")
                     and row["trace_requested_effort"] == case["reasoning_effort"]
                     and row["completion"].get("reasoning_effort") == case["reasoning_effort"]
@@ -96,6 +109,14 @@ async def main(efforts: list[str], output: Path):
                        answer_sha256=hashlib.sha256("".join(chunks).encode()).hexdigest())
             report["results"].append(row)
             print(json.dumps(row, ensure_ascii=False), flush=True)
+            rows = report["results"]
+            report["summary"] = {
+                "total": len(rows),
+                "evidence_passed": sum(bool(row.get("evidence_passed")) for row in rows),
+                "route_correct": sum(bool(row.get("routed_kb_matches")) for row in rows),
+                "guard_flagged": sum(bool(row.get("guard", {}).get("flagged")) for row in rows),
+                "guard_unavailable": sum(not row.get("guard", {}).get("available") for row in rows),
+            }
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     if any(row["status"] != "passed" for row in report["results"]):
@@ -107,5 +128,8 @@ if __name__ == "__main__":
     parser.add_argument("--efforts", nargs="+", choices=["low", "medium"], default=["medium"])
     parser.add_argument("--output", type=Path, default=Path("../logs/evaluation.json"),
                         help="출력 경로. 상대 경로는 code 폴더 기준입니다.")
+    parser.add_argument("--auto-route", action="store_true",
+                        help="KB를 auto로 보내 Decision-1.1 라우팅이 원래 KB를 고르는지 함께 검사합니다.")
+    parser.add_argument("--only", type=int, nargs="+", help="실행할 질문 번호(0부터). 노트북 질문 뒤에 온톨로지 2개가 붙습니다.")
     args = parser.parse_args()
-    asyncio.run(main(list(dict.fromkeys(args.efforts)), ROOT / args.output))
+    asyncio.run(main(list(dict.fromkeys(args.efforts)), ROOT / args.output, auto_route=args.auto_route, only=args.only))
