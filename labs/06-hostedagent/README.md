@@ -10,7 +10,7 @@
 
 상단의 **CJ 전자 시나리오**에서 고객 배경을 먼저 읽고 질문을 시작할 수 있습니다. [시나리오 페이지](https://ca-iq-demo-web.agreeabledune-2db01c8e.eastus2.azurecontainerapps.io/scenario)는 로그인 없이 열리며, **GitHub 레포** 링크로 원본 실습 자료에 이동할 수 있습니다.
 
-**리얼 데모**의 질문 실행·질문 목록·KB 설명 조회에는 Entra ID 로그인이 필요합니다. 시작 화면·공개 시나리오·**클릭스루 데모**에는 필요하지 않습니다. 리얼 데모에서 품질 질문을 실행하기 전에는 **해당 Fabric workspace에 연결된 현재 용량이 Active인지** 확인해야 합니다. 과거 구성의 `fabriciqv20917`을 현재 용량이라고 가정하거나 다른 용량을 임의로 재개하지 마세요.
+**리얼 데모**의 질문 실행·질문 목록·KB 설명 조회에는 Entra ID 로그인이 필요합니다. 시작 화면·공개 시나리오·**클릭스루 데모**에는 필요하지 않습니다. 리얼 데모에서 품질 질문을 실행하기 전에는 **해당 Fabric workspace에 연결된 현재 용량이 Active인지** 확인해야 합니다. 2026-12-24 기준 용량은 `rg-microsoft-iq-series`의 `fabricchangjuv2`(F2)입니다. 과거 구성의 `fabriciqv20917`을 현재 용량이라고 가정하거나 다른 용량을 임의로 재개하지 마세요.
 
 ### 로그인 없는 클릭스루 데모
 
@@ -342,6 +342,12 @@ foundation what-if/배포 → ACR 원격 빌드 → 웹 what-if/배포 → **새
 
 2026-10-08 **클릭스루 배포 검증 기록**은 `ca-iq-demo-web--0000016` Ready, 이미지 `iq-demo-web:52c078aa1fd806fb`입니다. 기존 빌드 context와 ACR 빌드를 사용한 뒤 **웹 이미지만 교체**했으며, 이전 revision과 환경 변수·비밀값 참조·리소스 크기·스케일 설정의 일치를 확인했습니다. 공개 경로와 모든 정적 파일의 바이트 일치, 실제 API의 미인증 401, 기존 Entra 로그인 redirect를 검증했습니다. Hosted Agent·KB·Entra 앱 등록은 변경하지 않았으며, 이 배포 검증에서 로그인 후 새 리얼 질문을 실행한 것은 아닙니다.
 
+2026-12-24 **로그인 복구·모델 교체 점검 기록**입니다. 2026-11-01에 Entra 웹 앱 비밀키가 만료되어 로그인 callback이 실패했습니다. 새 비밀키를 추가해 Container Apps secret을 교체하고 `ca-iq-demo-web--0000017`을 재시작했습니다. 웹 이미지와 Entra redirect URI는 바꾸지 않았습니다. Hosted Agent 답변 모델은 `gpt-6.2-sol`(Agent v7), 두 KB의 Foundry IQ 모델은 `gpt-6.1-sol`로 교체하고 Fabric capacity `fabricchangjuv2`를 재개했습니다.
+
+- 브라우저 로그인 후 Medium 실행: 공정 질문 1은 MES·Web IQ·매뉴얼, 품질 질문 4는 인수인계·작업지시서·Fabric·Work IQ가 모두 근거를 반환하고 인용됐습니다(각 약 54초·95초).
+- CLI 회귀 7문항: 모두 HTTP 200과 스트리밍 답변을 확인했습니다. 질문 1·3은 플래너가 질문에 덜 필요한 소스(Web IQ·매뉴얼)를 생략해 자동 검사에서 부분 확인으로 표시됐습니다. 질문 4는 Fabric 재개 직후 첫 호출에서 Fabric 근거가 0건이었으나, 이후 직접 조회와 브라우저 재실행에서 정상 반환됐습니다.
+- 이 기록은 당시 실행 결과이며 이후의 원본 데이터·권한·Fabric 상태를 보증하지 않습니다.
+
 **이미 등록한 동일 URL·동일 Entra 앱의 소스만 재배포**하는 경우에는 다음 명령으로 기존 앱 등록을 건드리지 않을 수 있습니다. 이 옵션은 Graph 조회·변경을 하지 않으며, 신규 URL/앱 최초 배포에는 사용하지 않습니다. 실행 후 실제 브라우저 로그인을 확인합니다.
 
 ```bash
@@ -414,7 +420,7 @@ LOT0012 질문은 조건부 조사입니다. 현재 자동 소스 검사는 3개
 - **웹은 계속 실행 중**입니다. 메모리 세션이므로 revision 교체·재시작 시 재로그인합니다. replica/worker를 늘리려면 공유 세션 저장소가 필요합니다.
 - Container Apps 기본 HTTP ingress timeout은 **240초**입니다. 약 219초 요청은 검증했지만 240초 초과 동작은 보장하지 않습니다. heartbeat가 전체 요청 제한을 해제한다고 가정하지 않습니다.
 - 웹 compute + Basic ACR은 730시간·무료 제공량 적용 전 단순 추정으로 월 약 **US$17~45**입니다. 모델·Foundry·Fabric·전송·빌드 비용은 별도입니다.
-- Entra 앱 비밀키는 **2026-11-01 12:27 UTC(21:27 KST) 만료**입니다. 만료 전에 안전하게 갱신하고 웹을 재배포합니다. 실제 값은 문서·명령줄에 출력하지 마세요.
+- Entra 앱 비밀키는 **2027-06-22 01:48 UTC(10:48 KST) 만료**입니다(2026-12-24 갱신, 180일). 만료되면 로그인 callback에서 토큰 교환이 실패하므로, 만료 전에 새 비밀키를 추가하고 Container Apps secret `entra-client-secret`과 `code/.env`를 함께 갱신한 뒤 revision을 재시작합니다. 실제 값은 문서·명령줄에 출력하지 마세요.
 - 품질 데모 전에 Fabric을 재개하고 종료 후 기존 운영 정책에 따라 중지합니다. 웹 실행과 Fabric 상태는 별개입니다.
 - 브라우저 중지는 연결을 취소하지만, 이미 진행 중인 원본 검색과 과금까지 즉시 취소된다고 보장하지 않습니다.
 - 로그아웃/서버 종료는 앱 메모리의 토큰·세션을 제거합니다. Entra SSO 브라우저 쿠키 전체를 로그아웃시키지는 않습니다.
@@ -455,6 +461,12 @@ az acr delete --subscription "$SUBSCRIPTION" -g "$GROUP" -n acriqdemo8ed5b21b --
 | 위와 같음 | `ks-quality-workiq-v2` | `workIQ`: 협업 논의·요청·결정 |
 
 2026-10-01에 매뉴얼 KS를 공정 KB로 옮겼으며, 이름 `ks-quality-manuals-v2`는 그대로 유지했습니다. 이름에 `quality`가 있어도 현재 소속은 공정 KB입니다. [기존 KB 정의](../05-foundry-iq/helper/code/knowledge_bases_v2.py)와 [기존 검증 이력](../05-foundry-iq/helper/code/v2_validation.json)은 유지합니다.
+
+**모델 구성(2026-12-24 기준):** 두 KB의 계획·답변 합성 모델은 `gpt-6.1-sol`, Hosted Agent의 최종 답변 모델은 `gpt-6.2-sol`입니다(모두 `foundry-changju-kr-v2` 배포).
+
+- KB 모델로 지정할 수 있는 목록은 Search API 버전마다 다릅니다. `2026-11-01-preview`에서는 `gpt-6.1-sol`까지 허용되고 `gpt-6.2-sol`은 거부됩니다. 그래서 KB 모델 변경은 이 API 버전으로 했고, 데모의 조회 호출은 기존 `2026-08-01-preview`를 그대로 사용합니다.
+- 매뉴얼 KS의 수집용 이미지 설명 모델은 생성 후 바꿀 수 없어 `gpt-5.2`로 유지합니다. 따라서 `gpt-5.2` 배포는 삭제하지 마세요.
+- 클릭스루 `/demo`의 기록과 설정 화면은 `gpt-5.2` 시점의 실행입니다.
 
 - MES의 사실, 내부 매뉴얼의 기준, 공개 자료의 일반 설명을 구분합니다. 조건부 질문에서 이슈가 없어 후속 소스를 조회하지 않은 경우와 근거 누락을 구분합니다.
 - Web IQ는 `https://api.microsoft.ai/v3/mcp`의 `web` 도구입니다. Bing Grounding 기반 `web` 유형 KS나 일반 웹 검색의 별칭으로 바꾸지 않습니다.
