@@ -1,6 +1,7 @@
 const groupLabels = {
   process: "공정 이해 · 현장 조회",
-  quality: "품질 이슈 · 후속 조치"
+  quality: "품질 이슈 · 후속 조치",
+  ontology: "Fabric IQ 온톨로지 · 관계 조회"
 };
 
 export function questionChoices(questions) {

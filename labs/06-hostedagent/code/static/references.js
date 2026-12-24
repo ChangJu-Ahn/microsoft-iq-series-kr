@@ -7,7 +7,8 @@ const sources = {
   "ks-quality-fabric-v2": {label: "Fabric", kind: "fabric"},
   "ks-quality-handovers-v2": {label: "교대 인수인계", kind: "document"},
   "ks-quality-workorders-v2": {label: "작업지시서", kind: "document"},
-  "ks-quality-workiq-v2": {label: "Work IQ", kind: "work"}
+  "ks-quality-workiq-v2": {label: "Work IQ", kind: "work"},
+  "ks-fabric-ontology-v2": {label: "Fabric 온톨로지", kind: "fabric"}
 };
 
 export function sourceInfo(name) {

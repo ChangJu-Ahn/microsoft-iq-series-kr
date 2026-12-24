@@ -46,6 +46,7 @@
             <span class="platform-label">MICROSOFT FOUNDRY</span>
             <div class="hosted-node"><strong>Hosted Agent</strong><span>KB 호출 · 근거 확인</span></div>
             <small>답변 모델 → 실시간 스트리밍</small>
+            <small class="decision-note" data-live-only>Decision-1.1 · KB 자동 선택 · 답변 표현 점검</small>
           </div>
           <div class="architecture-arrow" aria-hidden="true"><span>조회</span>→</div>
           <div class="architecture-node iq-node">
@@ -69,6 +70,10 @@
             <div class="architecture-source source-work"><strong>Work IQ</strong><span>업무 컨텍스트 · 요청 · 결정 · 담당자</span><small>Microsoft 365 메일 · Teams · 공유 문서</small></div>
             <div class="architecture-source source-document"><strong>AI Search · 작업지시서</strong><span>정비·점검 조치 · 수행 기록</span><small>Search index · 내부 작업 문서</small></div>
             <div class="architecture-source source-document"><strong>AI Search · 교대 인수인계</strong><span>현장 관찰 · 미해결 사항 · 다음 조 요청</span><small>Search index · 내부 인수인계 기록</small></div>
+          </section>
+          <section class="architecture-branch" data-kb="ontology" data-live-only aria-label="Fabric IQ 온톨로지 KB의 연결 구성">
+            <div class="branch-heading"><strong>Fabric IQ 온톨로지 · 관계 조회</strong><span>1개 KS</span></div>
+            <div class="architecture-source source-fabric"><strong>Fabric IQ 온톨로지</strong><span>로트 · 설비 · 검사 · NCR · 처분의 관계</span><small>Fabric Ontology 지식원 · 사용자 권한으로 직접 질의</small></div>
           </section>
         </div>
         <p class="architecture-note">강조는 선택한 KB의 구성입니다. 모든 소스가 매번 호출됐다는 뜻은 아닙니다. 실제 호출·결과는 답변 출처와 실행 기록에서 확인하세요. 웹→Agent는 Managed Identity, KB→원본은 사용자 위임 토큰 또는 KS별 인증을 사용합니다.</p>
@@ -102,7 +107,8 @@
       <div class="workspace-layout">
       <section class="question-workspace" aria-label="질문과 근거 기반 답변">
       <label for="kb">조회할 Knowledge Base</label>
-      <select id="kb"><option value="process">공정 이해 · 현장 조회 / 3개 소스</option><option value="quality">품질 이슈 · 후속 조치 / 4개 소스</option></select>
+      <select id="kb" aria-describedby="kb-help"><option value="auto" data-live-only>자동 선택 · Decision-1.1</option><option value="process" selected>공정 이해 · 현장 조회 / 3개 소스</option><option value="quality">품질 이슈 · 후속 조치 / 4개 소스</option><option value="ontology" data-live-only>Fabric IQ 온톨로지 · 관계 조회 / 1개 소스</option></select>
+      <p id="kb-help" class="small" data-live-only hidden>질문을 실행하면 Decision-1.1이 공정·품질·온톨로지 KB 중 하나를 고르고 선택 확률을 보여줍니다. 80% 미만이면 조회하지 않고 직접 선택을 요청합니다. 품질 KB로 갈 수 있어 로그인 때 동의한 Work IQ 위임 토큰도 함께 전달합니다.</p>
       <section id="chat-content">
       <form id="question-form">
         <label for="reasoning-effort">Foundry IQ 검색 추론 강도</label>
@@ -122,8 +128,10 @@
         <div class="actions"><button type="submit" id="send">근거 조회 & 답변 생성 →</button><button type="button" id="cancel" class="secondary" hidden>중지</button></div>
       </form>
       <div id="status" role="status" aria-live="polite">질문을 기다리고 있습니다.</div>
+      <p id="route" class="route-summary" data-live-only hidden></p>
       <div id="sources" class="sources"></div>
       <p id="latency" class="small" hidden></p>
+      <p id="guard" class="guard" data-live-only hidden></p>
       <section id="response" hidden><h2>근거 기반 답변</h2><p class="small">문장 옆 출처 배지를 선택하면 해당 근거를 바로 확인할 수 있습니다.</p><div id="answer"></div></section>
       <section id="answer-sources-section" hidden>
         <h2 id="answer-sources-heading">답변에 사용한 근거</h2>

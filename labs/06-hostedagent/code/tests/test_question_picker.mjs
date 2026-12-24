@@ -41,3 +41,8 @@ test("dialog headings stay short while the complete question is preserved separa
   assert.equal(choice.label, "질문 1");
   assert.equal(choice.question, question);
 });
+
+test("ontology questions get their own group label", () => {
+  const [choice] = questionChoices([{kb: "ontology", question: "관계 질문"}]);
+  assert.equal(choice.group, "Fabric IQ 온톨로지 · 관계 조회");
+});

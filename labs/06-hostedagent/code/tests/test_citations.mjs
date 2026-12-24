@@ -51,6 +51,7 @@ test("untrusted reference text is escaped and original URLs require safe HTTP(S)
 
 test("source labels preserve the actual connected source, including unknown sources", () => {
   assert.equal(sourceInfo("ks-quality-fabric-v2").label, "Fabric");
+  assert.deepEqual(sourceInfo("ks-fabric-ontology-v2"), {label: "Fabric 온톨로지", kind: "fabric"});
   assert.equal(sourceInfo("custom-ks").label, "custom-ks");
   assert.equal(sourceInfo("__proto__").label, "__proto__");
   assert.equal(sourceInfo(null).label, "출처 미연결");

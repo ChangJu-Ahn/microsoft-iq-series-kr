@@ -82,3 +82,6 @@ footer{text-align:center;font-size:11px;color:#7c8aa3;padding:24px} [hidden]{dis
 .demo-notice p{font-size:12px;margin:6px 0 0;line-height:1.8}.demo-tools{display:flex;gap:8px;flex-wrap:wrap}.demo-tools[hidden],.demo-notice[hidden]{display:none}
 #login-panel .button{margin:4px 8px 4px 0}
 @media(max-width:600px){.toolbar{flex-wrap:wrap}.demo-tools .button{padding:10px 12px;font-size:12px}}
+.architecture-branch[data-kb="ontology"]{grid-column:1/-1}.decision-note{color:#5b46a8!important}
+.route-summary{font-size:13px;color:#3d3580;background:#f2f0fc;border-radius:8px;padding:10px 14px;margin-top:10px}
+.guard{font-size:13px;border-radius:8px;padding:10px 14px;margin-top:12px}.guard-ok{color:#286641;background:#edf6f0}.guard-warning{color:#8a4b05;background:#fff3e2;border:1px solid #f0c27a}.guard-unavailable{color:#5b6680;background:#f0f2f6}

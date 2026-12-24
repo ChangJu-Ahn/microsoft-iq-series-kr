@@ -5,6 +5,7 @@ import {renderMarkdown} from "./markdown.js";
 import {indexReferences, renderReferences, sourceInfo} from "./references.js";
 import {questionChoices, questionFromSelection, matchingQuestion} from "./question-picker.js";
 import {loadDemo, recordingFor, replay} from "./demo.js";
+import {routeSummary, guardSummary} from "./decision-view.js";
 
 const $ = id => document.getElementById(id);
 const isDemo = location.pathname.replace(/\/$/, "") === "/demo";
@@ -26,27 +27,34 @@ function comparison() {
   }
 }
 
-function updateArchitecture() {
-  const selected = $("kb").value;
+const kbShortLabels = {process: "공정 KB", quality: "품질 KB", ontology: "온톨로지 KB"};
+
+function updateArchitecture(selected = $("kb").value, routed = false) {
   if (isDemo) $("demo-foundry-link").href = `/demo/foundry?kb=${selected}`;
-  $("architecture-selection").textContent = selected === "process" ? "공정 KB 선택" : "품질 KB 선택";
+  else $("kb-help").hidden = $("kb").value !== "auto";
+  $("architecture-selection").textContent = selected === "auto"
+    ? "자동 선택 · 질문 후 Decision-1.1이 결정"
+    : `${routed ? "자동 선택 → " : ""}${kbShortLabels[selected]} 선택`;
   for (const branch of document.querySelectorAll(".architecture-branch")) {
     branch.classList.toggle("is-selected", branch.dataset.kb === selected);
   }
 }
 
-async function showCatalog() {
+async function showCatalog(selected = $("kb").value) {
   catalogController?.abort();
   const current = new AbortController();
   catalogController = current;
-  const selected = $("kb").value;
   const container = $("catalog-content");
+  if (selected === "auto") {
+    container.replaceChildren(node("p", "질문을 실행하면 Decision-1.1이 고른 KB의 구성을 여기에 표시합니다.", "small"));
+    return;
+  }
   container.textContent = "KB와 연결된 KS 설명을 읽고 있습니다…";
   try {
     const data = isDemo ? demoData.catalogs[selected] :
       await (await api(`/api/knowledge-base?kb=${encodeURIComponent(selected)}`,
         {signal: current.signal})).json();
-    if (current.signal.aborted || selected !== $("kb").value) return;
+    if (current.signal.aborted || catalogController !== current) return;
     container.replaceChildren(node("h2", data.name), node("p", data.description || "등록된 KB 설명이 없습니다."));
     container.append(node("p", `KB 기본 추론 강도: ${data.default_reasoning_effort || "미설정"} · 질문 영역의 선택값이 요청 단위로 우선 적용됩니다.`, "small"));
     container.append(node("h3", `연결된 Knowledge Sources · ${data.sources.length}개`));
@@ -84,7 +92,14 @@ function evidence(report) {
   }
 }
 
+function hideDecisionResults() {
+  if (isDemo) return;
+  $("route").hidden = true;
+  $("guard").hidden = true;
+}
+
 function resetAnswer(message) {
+  hideDecisionResults();
   $("response").hidden = true;
   $("latency").hidden = true;
   $("sources").replaceChildren();
@@ -221,6 +236,8 @@ $("question-form").onsubmit = async event => {
   $("debug-content").textContent = isDemo ? "기록된 Foundry IQ 실행 과정을 불러옵니다." : "Foundry IQ 실행 기록을 기다리고 있습니다.";
   $("response").hidden = false;
   $("latency").hidden = true;
+  hideDecisionResults();
+  if (request.kb === "auto") updateArchitecture("auto");
   $("status").className = "";
   $("status").textContent = isDemo ? "저장된 응답을 재생합니다. 실제 서비스를 호출하지 않습니다…" : "Hosted Agent에 연결합니다…";
   let completed = false;
@@ -239,6 +256,18 @@ $("question-form").onsubmit = async event => {
     }
     for await (const {name, data} of events) {
       if (name === "status") $("status").textContent = (isDemo ? "기록 재생 · " : "") + data.message;
+      if (name === "route") {
+        $("route").textContent = routeSummary(data);
+        $("route").hidden = false;
+        updateArchitecture(data.kb, true);
+        showCatalog(data.kb);
+      }
+      if (name === "guard") {
+        const view = guardSummary(data);
+        $("guard").className = `guard ${view.className}`;
+        $("guard").textContent = view.text;
+        $("guard").hidden = false;
+      }
       if (name === "evidence") evidence(data);
       if (name === "trace") {
         references = indexReferences(data.references, {allowDemoMail: isDemo});
@@ -265,7 +294,8 @@ $("question-form").onsubmit = async event => {
     }
     if (!completed) throw new Error("완료 이벤트 없이 연결이 종료됐습니다. 답변은 미완료입니다.");
     const clientElapsed = (performance.now() - clientStarted) / 1000;
-    history.push({...request, ...completion, client_elapsed_seconds: isDemo ? null : clientElapsed});
+    history.push({...completion, ...request, resolved_kb: completion.kb ?? request.kb,
+      client_elapsed_seconds: isDemo ? null : clientElapsed});
     if (history.length > 10) history.shift();
     comparison();
     $("latency").textContent = isDemo
@@ -288,6 +318,7 @@ $("question-form").onsubmit = async event => {
 };
 
 if (isDemo) {
+  for (const element of document.querySelectorAll("[data-live-only]")) element.remove();
   $("login-panel").hidden = true;
   $("chat-panel").hidden = false;
   $("logout").hidden = true;

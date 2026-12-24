@@ -177,6 +177,17 @@ class WebTests(unittest.TestCase):
         self.assertIn('href="/demo/foundry"', home)
         self.assertIn('href="/demo/fabric"', home)
 
+    def test_live_only_elements_are_marked(self):
+        import re
+        html = self.client.get("/").text
+        for pattern in (r'<option value="auto"[^>]*>자동 선택 · Decision-1.1</option>',
+                        r'<option value="ontology"[^>]*>Fabric IQ 온톨로지 · 관계 조회 / 1개 소스</option>',
+                        r'<[^>]+id="route"[^>]*>', r'<[^>]+id="guard"[^>]*>', r'<section[^>]+data-kb="ontology"[^>]*>'):
+            tag = re.search(pattern, html)
+            self.assertIsNotNone(tag, pattern)
+            self.assertIn("data-live-only", tag.group(0), pattern)
+        self.assertIn('<option value="process" selected>', html)
+
     def test_knowledge_context_is_a_sidebar_not_an_exclusive_tab(self):
         response = self.client.get("/")
         self.assertIn('class="workspace-layout"', response.text)
