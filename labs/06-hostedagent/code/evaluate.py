@@ -76,7 +76,8 @@ async def main(efforts: list[str], output: Path, *, auto_route: bool = False, on
                                 row["retrieval"] = data
                             elif name == "route":
                                 row["route"] = data
-                                row["routed_kb_matches"] = data.get("kb") == expected_kb
+                                row["routed_kb_matches"] = (data.get("kb") == expected_kb
+                                                            and data.get("probability", 0) >= data.get("threshold", 1))
                             elif name == "guard":
                                 row["guard"] = data
                             elif name == "trace":
@@ -115,7 +116,7 @@ async def main(efforts: list[str], output: Path, *, auto_route: bool = False, on
                 "evidence_passed": sum(bool(row.get("evidence_passed")) for row in rows),
                 "route_correct": sum(bool(row.get("routed_kb_matches")) for row in rows),
                 "guard_flagged": sum(bool(row.get("guard", {}).get("flagged")) for row in rows),
-                "guard_unavailable": sum(not row.get("guard", {}).get("available") for row in rows),
+                "guard_unavailable": sum("guard" in row and not row["guard"].get("available") for row in rows),
             }
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")

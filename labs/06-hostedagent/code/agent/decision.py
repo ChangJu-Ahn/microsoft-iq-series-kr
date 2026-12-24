@@ -80,10 +80,10 @@ async def route_kb(question: str, **kwargs) -> dict:
         "type": "choice", "instructions": "이 제조 현장 질문에 답하려면 어느 Knowledge Base를 조회해야 하나요?",
         "criteria": ROUTE_OPTIONS,
     }}, **kwargs)
-    answer = answers.get("kb") or {}
-    choice = answer.get("choice")
-    probabilities = answer.get("probabilities")
-    if choice not in ROUTE_OPTIONS or not isinstance(probabilities, dict):
+    answer = answers.get("kb")
+    choice = answer.get("choice") if isinstance(answer, dict) else None
+    probabilities = answer.get("probabilities") if isinstance(answer, dict) else None
+    if not isinstance(choice, str) or choice not in ROUTE_OPTIONS or not isinstance(probabilities, dict):
         raise DecisionError("Decision이 허용된 KB를 고르지 않았습니다.")
     return {
         "kb": choice, "probability": probability(probabilities.get(choice)),
@@ -95,6 +95,9 @@ async def route_kb(question: str, **kwargs) -> dict:
 async def guard_answer(answer: str, **kwargs) -> dict:
     started = time.monotonic()
     answers = await ask(answer, {"claim": GUARD_QUESTION}, **kwargs)
-    value = probability((answers.get("claim") or {}).get("noul"))
+    claim = answers.get("claim")
+    if not isinstance(claim, dict):
+        raise DecisionError("Decision 점검 응답 형식이 올바르지 않습니다.")
+    value = probability(claim.get("noul"))
     return {"available": True, "flagged": value >= GUARD_THRESHOLD, "probability": value,
             "seconds": round(time.monotonic() - started, 3), "threshold": GUARD_THRESHOLD}

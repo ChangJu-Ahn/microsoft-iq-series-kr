@@ -5,7 +5,7 @@ import {renderMarkdown} from "./markdown.js";
 import {indexReferences, renderReferences, sourceInfo} from "./references.js";
 import {questionChoices, questionFromSelection, matchingQuestion} from "./question-picker.js";
 import {loadDemo, recordingFor, replay} from "./demo.js";
-import {routeSummary, guardSummary} from "./decision-view.js";
+import {routeAccepted, routeSummary, guardSummary} from "./decision-view.js";
 
 const $ = id => document.getElementById(id);
 const isDemo = location.pathname.replace(/\/$/, "") === "/demo";
@@ -237,7 +237,10 @@ $("question-form").onsubmit = async event => {
   $("response").hidden = false;
   $("latency").hidden = true;
   hideDecisionResults();
-  if (request.kb === "auto") updateArchitecture("auto");
+  if (request.kb === "auto") {
+    updateArchitecture("auto");
+    showCatalog("auto");
+  }
   $("status").className = "";
   $("status").textContent = isDemo ? "저장된 응답을 재생합니다. 실제 서비스를 호출하지 않습니다…" : "Hosted Agent에 연결합니다…";
   let completed = false;
@@ -259,8 +262,10 @@ $("question-form").onsubmit = async event => {
       if (name === "route") {
         $("route").textContent = routeSummary(data);
         $("route").hidden = false;
-        updateArchitecture(data.kb, true);
-        showCatalog(data.kb);
+        if (routeAccepted(data)) {
+          updateArchitecture(data.kb, true);
+          showCatalog(data.kb);
+        }
       }
       if (name === "guard") {
         const view = guardSummary(data);

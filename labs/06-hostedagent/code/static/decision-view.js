@@ -10,8 +10,15 @@ export function kbLabel(kb) {
   return kbLabels[kb] || kb;
 }
 
+export function routeAccepted(route) {
+  return route.probability >= route.threshold;
+}
+
 export function routeSummary(route) {
-  return `Decision-1.1 자동 선택 → ${kbLabel(route.kb)} · 선택 확률 ${percent(route.probability)} · ${route.seconds}초 (기준 ${Math.round(route.threshold * 100)}%)`;
+  const detail = `선택 확률 ${percent(route.probability)} · ${route.seconds}초 (기준 ${Math.round(route.threshold * 100)}%)`;
+  return routeAccepted(route)
+    ? `Decision-1.1 자동 선택 → ${kbLabel(route.kb)} · ${detail}`
+    : `Decision-1.1 자동 선택 보류 → 가장 높은 후보 ${kbLabel(route.kb)} · ${detail} · 조회하지 않았습니다`;
 }
 
 export function guardSummary(guard) {

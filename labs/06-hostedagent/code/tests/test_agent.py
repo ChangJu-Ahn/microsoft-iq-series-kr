@@ -307,6 +307,22 @@ class AgentTests(unittest.TestCase):
             with self.assertRaises(DecisionError):
                 asyncio.run(route_kb("질문", token_provider=token, transport=transport))
 
+    def test_route_rejects_wrongly_shaped_answers(self):
+        from decision import DecisionError, route_kb
+        for answers in ({"kb": "quality"}, {"kb": {"type": "choice", "choice": ["quality"],
+                                                   "probabilities": {"quality": 1.0}}}):
+            transport, _ = decision_transport((200, {"answers": answers}, {}))
+            with patch.dict(os.environ, {"FOUNDRY_PROJECT_ENDPOINT": "https://a.services.ai.azure.com/api/projects/p"}):
+                with self.assertRaises(DecisionError, msg=answers):
+                    asyncio.run(route_kb("질문", token_provider=token, transport=transport))
+
+    def test_guard_rejects_wrongly_shaped_answer(self):
+        from decision import DecisionError, guard_answer
+        transport, _ = decision_transport((200, {"answers": {"claim": "yes"}}, {}))
+        with patch.dict(os.environ, {"FOUNDRY_PROJECT_ENDPOINT": "https://a.services.ai.azure.com/api/projects/p"}):
+            with self.assertRaises(DecisionError):
+                asyncio.run(guard_answer("답변", token_provider=token, transport=transport))
+
     def test_ask_rejects_non_json_body(self):
         from decision import DecisionError, guard_answer
         transport = httpx.MockTransport(lambda request: httpx.Response(200, text="<html>"))
