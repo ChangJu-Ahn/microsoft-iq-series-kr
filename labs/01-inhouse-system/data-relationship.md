@@ -44,7 +44,7 @@ FDC의 경보만으로 불량을 단정하거나, QMS의 불합격만으로 설�
 flowchart TB
     mes["Mock MES\nlot_id · product_code · material_code\nstep_code · eqp_id · in_time · out_time"]
     qms["QMS / Lakehouse\nlot_id · product_code · material_code\nstep_code · 검사 · 측정 · NCR"]
-    fdc["FDC / Eventhouse\neqp_id · sensor_code · reading_ts\nrun_status · status"]
+    fdc["FDC / Eventhouse\neqp_id · step_code · sensor_code · reading_ts\nrun_status · status"]
 
     mes <-->|"비즈니스 키\nlot_id / product_code / step_code / material_code"| qms
     mes <-->|"비즈니스 키 + 시간 범위\neqp_id AND in_time <= reading_ts < out_time"| fdc
@@ -75,8 +75,8 @@ QMS와 MES를 연결할 때는 질문에 맞는 키를 사용합니다.
 ### MES와 FDC
 
 FDC의 `fdc_sensor_reading`에는 `lot_id`, `product_code`, 불량코드, 검사 판정이
-없습니다. 센서는 설비가 가동 중인지(`run_status`)와 센서값이 정상·경고·경보인지
-(`status`)만 압니다.
+없습니다. 설비·공정 코드(`eqp_id`·`eqp_type`·`step_code`)와 센서값, 설비가 가동
+중인지(`run_status`), 센서값이 정상·경고·경보인지(`status`)를 기록합니다.
 
 따라서 FDC에서 경보를 찾은 뒤에는 `eqp_id`와 `reading_ts`를 MES의
 `eqp_id`, `in_time`, `out_time`과 범위로 비교해야 합니다. 같은 설비에서 같은 시각에
@@ -109,7 +109,7 @@ MES 원본 이력이 바뀌지 않았는지, 생산 실행 ID·설비·시작/�
 ```mermaid
 flowchart LR
     step1["1. FDC / Eventhouse\nstatus == Alarm으로\n설비 · 센서 · 시각 탐색"]
-    step2["2. MES MCP Tools\neqp_id + 시간 범위로\n로트 · 공정 · 불량코드 확인"]
+    step2["2. MES MCP Tools\n공정실적 조회 후 eqp_id · 시간 범위 대조\n로트 · 공정 · 생산 결과 확인"]
     step3["3. QMS / Lakehouse\nlot_id로 검사 · 측정 · NCR · 처리 확인"]
     result["원인 분석\n설비 신호 + 생산 이력 + 품질 판정"]
 

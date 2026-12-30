@@ -75,7 +75,7 @@ flowchart LR
     qms["QMS\nFabric Lakehouse / Delta\n검사 · 측정 · 부적합 · 처리"]
     fdc["FDC\nFabric Eventhouse / KQL DB\n설비 센서 · 상태 · 경보"]
     fabric_agent["Fabric Data Agent\nQMS · FDC 데이터 질의"]
-    foundry["Foundry IQ Agent\n제조 문제를 통합 분석"]
+    foundry["Foundry IQ KB\n공정 KB: MES · 매뉴얼\n품질 KB: Fabric · 문서 · Work IQ"]
     user["현장 사용자"]
 
     mes -->|"MES 스냅샷을 기준으로 QMS 데이터 생성"| qms
@@ -85,7 +85,7 @@ flowchart LR
     mes -->|"MCP Tools"| foundry
     fabric_agent --> foundry
     user -->|"자연어 질문"| foundry
-    foundry -->|"근거가 있는 통합 답변"| user
+    foundry -->|"KB별 근거가 있는 답변"| user
 ```
 
 세 시스템은 같은 데이터를 복제하는 구조가 아닙니다. MES는 운영 사실의 원본이고,
