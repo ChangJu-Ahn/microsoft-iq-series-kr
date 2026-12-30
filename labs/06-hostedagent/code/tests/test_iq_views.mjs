@@ -31,3 +31,19 @@ test("two distinct expanded Fabric captures and both KB screenshots are packaged
   }
   assert.notDeepEqual(images[2], images[3], "legacy and new must not reuse one image");
 });
+
+test("recorded Web IQ previews keep the 200-character display limit", async () => {
+  const previews = [];
+  const walk = value => {
+    if (Array.isArray(value)) return value.forEach(walk);
+    if (!value || typeof value !== "object") return;
+    if (value.source === "ks-process-webiq-v2" && typeof value.sourcePreview === "string") previews.push(value);
+    Object.values(value).forEach(walk);
+  };
+  walk(JSON.parse(await fixture("recordings.json")));
+  assert.ok(previews.length > 0);
+  for (const ref of previews) {
+    assert.ok(ref.sourcePreview.length <= 200, ref.title);
+    assert.equal(ref.sourcePreviewLimit, 200);
+  }
+});

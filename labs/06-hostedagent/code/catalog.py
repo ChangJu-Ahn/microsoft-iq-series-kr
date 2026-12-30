@@ -11,7 +11,7 @@ from agent.retrieval import kb_name, search_endpoint
 async def fetch_catalog(kb: str, token: str, client: httpx.AsyncClient) -> dict:
     endpoint = search_endpoint()
     headers = {"Authorization": f"Bearer {token}"}
-    params = {"api-version": "2026-08-01-preview"}
+    params = {"api-version": "2026-11-01-preview"}
 
     async def read(path: str):
         response = await client.get(endpoint + path, headers=headers, params=params)

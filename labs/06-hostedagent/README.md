@@ -283,7 +283,7 @@ GitHub 업로드 전 저장소 루트에서 `git add --dry-run labs/06-hostedage
 
 - Python 3.11 이상, Azure CLI와 올바른 워크숍 구독 로그인. 배포 런타임은 Python 3.13입니다.
 - 기존 Foundry 프로젝트·모델·공정/품질 KB·7개 KS. 이 데모가 원본 구성을 처음부터 만들지는 않습니다.
-- 사용자에게 Search Index Data Reader, 필요한 M365 라이선스·Fabric 원본 접근 권한·위임 동의. 오른쪽 Knowledge Base 패널에는 정의 읽기 권한도 필요합니다.
+- 사용자에게 Search Index Data Reader, Work IQ 사용량 과금 할당(Copilot 라이선스와 별개)과 테넌트 활성화, Fabric 원본 접근 권한·위임 동의. 오른쪽 Knowledge Base 패널에는 정의 읽기 권한도 필요합니다.
 - 품질 질문용 Fabric capacity **Active** 상태.
 - 배포 수행 계정에 리소스·역할 할당 생성과 Entra 앱 설정 권한.
 - JavaScript 테스트에는 Node.js 22.7 이상. 웹 실행 자체에는 Node.js가 필요하지 않습니다.
@@ -375,7 +375,7 @@ az cognitiveservices account deployment create -g rg-microsoft-iq-series -n foun
 ../.venv/bin/python ontology_kb.py
 ```
 
-생성은 `2026-11-01-preview`, 데모의 조회는 기존 `2026-08-01-preview`를 사용합니다. 온톨로지 조회에는 사용자 Search 토큰이 필요하며 Fabric 권한은 로그인 사용자 기준으로 적용됩니다. Agent가 Decision을 호출하려면 Agent 런타임 identity에 Foundry 계정의 추론 권한이 있어야 합니다. 배포 후 아래 회귀의 `--only 3`으로 먼저 확인하고, `route_failed`와 HTTP 401/403이 보이면 권한을 확인하세요.
+생성과 데모의 조회 모두 `2026-11-01-preview`를 사용합니다. GA `2026-10-01`은 MCP·Fabric Data Agent·Fabric Ontology·Work IQ KS를 지원하지 않습니다. 온톨로지 조회에는 사용자 Search 토큰이 필요하며 Fabric 권한은 로그인 사용자 기준으로 적용됩니다. Agent가 Decision을 호출하려면 Agent 런타임 identity에 Foundry 계정의 추론 권한이 있어야 합니다. 배포 후 아래 회귀의 `--only 3`으로 먼저 확인하고, `route_failed`와 HTTP 401/403이 보이면 권한을 확인하세요.
 
 ### Azure Container Apps 웹
 
@@ -510,7 +510,7 @@ az acr delete --subscription "$SUBSCRIPTION" -g "$GROUP" -n acriqdemo8ed5b21b --
 
 이 절은 이전 Foundry IQ README의 운영 구성·질문 목록을 이관한 참고 자료입니다. [05의 신규 구축 가이드](../05-foundry-iq/README.md)는 공정 2개·품질 4개 KS를 만드는 참가자 실습이고, 이 웹 데모는 **Web IQ를 포함한 기존 공정 3개·품질 4개 KS**를 사용합니다. 신규 가이드용 리소스를 정리해도 아래 운영 리소스는 삭제하지 않습니다.
 
-기존 Search는 `rg-microsoft-iq-series`의 `ai-search-srch-vljt`입니다. `manufacturing-kb`도 유지하며, 이 데모가 조회하는 KB는 아래 두 개입니다.
+기존 Search는 `rg-microsoft-iq-series`의 `ai-search-srch-vljt`입니다. `manufacturing-kb`도 유지하며, 이 데모가 조회하는 KB는 아래 세 개입니다.
 
 | KB | KS | 역할 |
 | --- | --- | --- |
@@ -527,28 +527,29 @@ az acr delete --subscription "$SUBSCRIPTION" -g "$GROUP" -n acriqdemo8ed5b21b --
 
 **모델 구성(2026-12-24 기준):** 세 KB의 계획·답변 합성 모델은 `gpt-6.1-sol`, Hosted Agent의 최종 답변 모델은 `gpt-6.2-sol`, KB 자동 선택·답변 점검은 `Microsoft-Decision-1.1`(`decision-1-1`)입니다(모두 `foundry-changju-kr-v2` 배포).
 
-- KB 모델로 지정할 수 있는 목록은 Search API 버전마다 다릅니다. `2026-11-01-preview`에서는 `gpt-6.1-sol`까지 허용되고 `gpt-6.2-sol`은 거부됩니다. 그래서 KB 모델 변경은 이 API 버전으로 했고, 데모의 조회 호출은 기존 `2026-08-01-preview`를 그대로 사용합니다.
+- KB 모델로 지정할 수 있는 목록은 Search API 버전마다 다릅니다. `2026-11-01-preview`에서는 `gpt-6.1-sol`까지 허용되고 `gpt-6.2-sol`은 거부됩니다. 그래서 KB 모델 변경과 데모의 조회 호출 모두 이 API 버전을 사용합니다(2026-12-30에 세 KB 조회 확인).
 - 매뉴얼 KS의 수집용 이미지 설명 모델은 생성 후 바꿀 수 없어 `gpt-5.2`로 유지합니다. 따라서 `gpt-5.2` 배포는 삭제하지 마세요.
 - 클릭스루 `/demo`의 기록과 설정 화면은 `gpt-5.2` 시점의 실행입니다.
 - 검토했지만 적용하지 않은 Ignite 2026 기능: Microsoft-Retriever-1(이 Search 서비스의 지역·지식원 유형 미지원), Agent controls·사용자 지정 guardrail(요청형·비공개 프리뷰), Foundry 클라우드 평가(이 Agent는 사용자 위임 토큰 헤더가 있어야 호출되므로 평가 런이 호출할 수 없음).
 
 - MES의 사실, 내부 매뉴얼의 기준, 공개 자료의 일반 설명을 구분합니다. 조건부 질문에서 이슈가 없어 후속 소스를 조회하지 않은 경우와 근거 누락을 구분합니다.
 - Web IQ는 `https://api.microsoft.ai/v3/mcp`의 `web` 도구입니다. Bing Grounding 기반 `web` 유형 KS나 일반 웹 검색의 별칭으로 바꾸지 않습니다.
+- Web IQ 이용 약관에 따라 근거 카드의 Web IQ 원문 미리보기는 출처당 **200자**까지만 표시합니다. 클릭스루 기록에도 200자까지만 저장했습니다. 인용 배지와 출처는 그대로 표시합니다.
 - 외부 검색에는 공개 가능한 기술 용어만 사용합니다. 내부 로트·설비 식별자, 비공개 기준·메일 내용을 전달하지 않습니다. KB 지침 자체가 보안 필터는 아니므로 실제 `mcpServerArguments`도 확인합니다.
 - 문서의 주장, 실제 운영 수치, 협업 요청·결정을 구분합니다. 동일 로트·설비라도 다른 시점의 사건을 합치지 않고, 요청 메일을 승인·완료 기록으로 해석하지 않습니다.
 - 원인 가설과 확인된 원인을 구분합니다. 두 KB의 답변을 자동 결합하거나 출하 승인·업무 조치를 실행하는 구성은 아닙니다.
 
 ### 현재 노트북의 전체 호출 목록
 
-2026-10-03 [원본 노트북](../05-foundry-iq/kb_retrieve_test.ipynb) 소스 기준 `retrieve_v2_trace()` 호출은 다음 순서의 **7회**입니다. 이는 코드상 호출 수이지 실제 원격 성공 횟수가 아닙니다. 각 호출 뒤의 로그 셀은 추가 조회하지 않으며, 같은 KB의 다음 질문은 `v2_process_result/trace` 또는 `v2_quality_result/trace`를 새 결과로 바꿉니다. 아래 저장 출력 상태는 기존 노트북의 기록이며, 신규 가이드용 6개 KS 검증과 구분합니다.
+2026-10-03 [원본 노트북](../05-foundry-iq/kb_retrieve_test.ipynb) 소스 기준 `retrieve_v2_trace()` 호출은 다음 순서의 **7회**입니다. 이는 코드상 호출 수이지 실제 원격 성공 횟수가 아닙니다. 각 호출 뒤의 로그 셀은 추가 조회하지 않으며, 같은 KB의 다음 질문은 `v2_process_result/trace` 또는 `v2_quality_result/trace`를 새 결과로 바꿉니다. 아래 저장 출력 상태는 현재 노트북 기준입니다. 로그인 계정·M365 문서 URL·검색 결과 원문이 담긴 출력은 공개 저장소에 남기지 않도록 지웠으며, 신규 가이드용 6개 KS 검증과 구분합니다.
 
 | 순서 | KB | 질문·상태 |
 | --- | --- | --- |
 | 1 | 공정 | LOT0012 조건부 조사 기본 질문. 저장 답변·로그 없음 |
 | 2 | 공정 | EQP-CVD01·EQP-IMPL01 매뉴얼 주의사항과 공개 해결 자료. 저장 답변·로그 없음 |
 | 3 | 공정 | 현재 Hold 로트와 해당 공정의 작업 내용. 저장 답변·로그 없음 |
-| 4 | 품질 | LOT0004 / EQP-CMP01 / NCR-2026-0009 기본 질문. 이전 저장 출력 있음 |
-| 5 | 품질 | 메일에서 시작하는 품질 조사. 저장 출력의 과거 `SyntaxError`는 현재 코드의 성공 결과가 아님 |
+| 4 | 품질 | LOT0004 / EQP-CMP01 / NCR-2026-0009 기본 질문. HTTP·근거 수신 요약만 남음, 로그·답변 출력 제거 |
+| 5 | 품질 | 메일에서 시작하는 품질 조사. 저장 출력 없음 |
 | 6 | 품질 | LOT0004의 품질·공정·설비·센서·문서·업무 컨텍스트 종합 조사. 저장 답변·로그 없음 |
 | 7 | 품질 | 최근 품질 이슈 5건의 검사·설비 센서 근거와 원인 가설. 저장 답변·로그 없음 |
 
@@ -591,6 +592,6 @@ Hold 질문은 운영 MES KS의 `list_lots` 등록과 실제 반환값을 먼저
 - [Hosted agents](https://learn.microsoft.com/azure/foundry/agents/concepts/hosted-agents)
 - [Hosted Agent 소스 코드 배포](https://learn.microsoft.com/azure/foundry/agents/how-to/deploy-hosted-agent-code)
 - [Work IQ knowledge source](https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-work-iq)
-- [Retrieve API](https://learn.microsoft.com/rest/api/searchservice/knowledge-retrieval/retrieve?view=rest-searchservice-2026-08-01-preview)
+- [Retrieve API](https://learn.microsoft.com/rest/api/searchservice/knowledge-retrieval/retrieve?view=rest-searchservice-2026-11-01-preview)
 - [검색 추론 강도와 요청별 override](https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-set-retrieval-reasoning-effort)
 - [Container Apps ingress](https://learn.microsoft.com/azure/container-apps/ingress-overview)

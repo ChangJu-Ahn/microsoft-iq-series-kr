@@ -7,6 +7,9 @@ from typing import Any
 from retrieval_trace import parse_trace
 
 SOURCE_CONTENT_LIMIT = 12000
+# Web IQ 이용 약관: 출처별 표시 내용은 200자 이내
+WEB_IQ_SOURCES = {"ks-process-webiq-v2"}
+WEB_IQ_PREVIEW_LIMIT = 200
 CONTENT_FIELDS = ("fabricAnswer", "snippet", "chunk", "content", "text", "page_content", "body")
 METADATA_FIELDS = ("uid", "id", "chunk_id", "parent_id", "document_id", "title",
                    "name", "url", "blob_url", "file_name", "path")
@@ -76,12 +79,13 @@ def debug_trace(result: dict) -> dict:
             reference["sourceMetadata"] = {key: data[key] for key in METADATA_FIELDS if key in data}
         if content:
             text, field, content_format = content
-            reference["sourcePreview"] = text[:SOURCE_CONTENT_LIMIT]
+            limit = WEB_IQ_PREVIEW_LIMIT if reference.get("source") in WEB_IQ_SOURCES else SOURCE_CONTENT_LIMIT
+            reference["sourcePreview"] = text[:limit]
             reference["sourceContentField"] = field
             reference["sourceContentFormat"] = content_format
             reference["sourceContentLength"] = len(text)
-            reference["sourcePreviewLimit"] = SOURCE_CONTENT_LIMIT
-            reference["previewTruncated"] = len(text) > SOURCE_CONTENT_LIMIT
+            reference["sourcePreviewLimit"] = limit
+            reference["previewTruncated"] = len(text) > limit
     types = [str(row["type"]).lower() for row in trace["timeline"]]
     trace["available"] = bool(trace["timeline"])
     trace["observed_reasoning_efforts"] = sorted({

@@ -44,6 +44,18 @@ class TraceTests(unittest.TestCase):
         self.assertTrue(ref["previewTruncated"])
         self.assertNotIn("do-not-leak", ref["sourcePreview"])
 
+    def test_web_iq_preview_follows_the_200_character_display_limit(self):
+        from trace_view import debug_trace
+        page = "웹 문서 본문 " * 100
+        ref = debug_trace({
+            "activity": [{"id": 6, "type": "mcpServer", "knowledgeSourceName": "ks-process-webiq-v2"}],
+            "references": [{"id": "2", "type": "mcpServer", "activitySource": 6,
+                            "sourceData": {"content": {"content": page}}}],
+        })["references"][0]
+        self.assertEqual(200, len(ref["sourcePreview"]))
+        self.assertEqual(200, ref["sourcePreviewLimit"])
+        self.assertTrue(ref["previewTruncated"])
+
     def test_search_snippet_is_extracted_before_metadata_and_preview_limit(self):
         from trace_view import debug_trace
         snippet = "실제 장비 점검 절차입니다.\n" * 100

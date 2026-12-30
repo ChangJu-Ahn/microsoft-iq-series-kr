@@ -55,7 +55,7 @@ async def retrieve_kb(kb: str, question: str, search: str, workiq: str,
     async with httpx.AsyncClient(timeout=330) as client:
         response = await client.post(
             endpoint + path, headers=headers, json=body,
-            params={"api-version": "2026-08-01-preview"},
+            params={"api-version": "2026-11-01-preview"},
         )
         response.raise_for_status()
         return response.json(), response.status_code
