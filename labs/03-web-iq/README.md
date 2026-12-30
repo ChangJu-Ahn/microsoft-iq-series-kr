@@ -19,11 +19,17 @@
 
 **완료 기준:** 연결 성공뿐 아니라 결과의 내용과 출처를 읽고, 공식 자료인지·동영상 게시자는 누구인지·이미지의 원문 페이지는 어디인지 설명할 수 있어야 합니다. 검색 시점과 순위가 달라질 수 있으므로 두 호출의 결과가 항상 동일해야 하는 실습은 아닙니다.
 
+출처 확인은 실제 서비스에서도 필수입니다. Web IQ 이용약관은 LLM 답변에 사용한 출처를 답변 가까이에 링크와 함께 표시하도록 요구합니다([FAQ: Do I need to display citations?](https://learn.microsoft.com/en-us/web-iq/resources/faq#do-i-need-to-display-citations)).
+
 ## 해결 범위와 Foundry에서의 연결
 
 이 랩은 외부 근거 확보를 다루며, 내부 로트·설비 상태나 검사 판정·승인 여부를 확인하지 않습니다. 별도 LLM이 최종 답변을 생성하거나 도구를 자동 선택하는 예제도 아닙니다.
 
 [발표자용 기존 Foundry IQ 구성](../06-hostedagent/README.md#발표자용-기존-kb-구성)의 공정 KB에서는 LOT0012의 MES 상태를 확인하고, 이슈가 있을 때 내부 매뉴얼과 공개 기술 자료·유사 사례를 함께 조사합니다. Web IQ 검색어는 확인된 공정·문제를 공개 기술 용어로 바꾸어 구성하며 CMP로 고정하지 않습니다. 여기서 배운 출처 구분이 통합 답변을 검토하는 기준이 됩니다. 앞 노트북의 검색 결과를 업로드하는 것이 아니라 Web IQ KS로 새로 조회합니다. [05의 신규 화면 실습](../05-foundry-iq/README.md)은 Web IQ 추가를 제외한 여섯 KS를 구성합니다.
+
+Foundry 에이전트의 기본 [Web Search 도구](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/tools/web-search)도 일반 웹 검색에 Web IQ를 사용하지만, 원본 필드와 출처를 직접 확인하고 KB에 연결하기 위해 이 랩과 06은 REST·MCP와 `mcpServer` KS를 사용합니다. Foundry IQ의 `web` 유형 KS는 Bing Custom Search 기반이므로 Web IQ와 구분합니다.
+
+Web IQ 검색어는 Microsoft 로그에 남고 개인정보 마스킹을 거치지 않습니다. 그러므로 내부 로트·설비 ID나 비공개 기준은 검색어에 넣지 않습니다. 필요하면 Zero Query Logging(계정팀에 요청)과 `includeSites`·Scopes로 신뢰하는 출처만 조회하도록 제한할 수 있습니다([FAQ](https://learn.microsoft.com/en-us/web-iq/resources/faq)).
 
 ## 참고: Web IQ가 제공하는 외부 근거
 
@@ -31,7 +37,7 @@
 
 - **링크를 넘어 근거를 반환합니다.** 제목·출처 URL과 함께 본문, 검색어에 관련된 문맥, 이미지 설명, 동영상 메타데이터 등을 구조화된 결과로 제공합니다. 사용할 문맥과 출처를 애플리케이션이 선택할 수 있습니다.
 - **에이전트가 호출하는 도구입니다.** REST API 또는 MCP 도구로 호출할 수 있고 특정 추론 모델에 종속되지 않습니다. 에이전트가 필요한 정보를 조회하고, 결과를 읽고, 추가 조회를 이어가는 다단계 작업에 연결할 수 있습니다. Web IQ 자체가 최종 답변을 작성하는 LLM은 아닙니다.
-- **빠른 결과 반환을 지향합니다.** [공식 소개](https://webiq.microsoft.ai/documentation/overview/)는 **P95 지연 164ms(0.164초), 비교 대상 대비 2.5배 빠른 그라운딩**을 제시합니다. 한 번의 답변에 여러 도구 호출이 필요한 에이전트에서는 조회마다 드는 대기 시간을 줄이는 것이 중요합니다.
+- **빠른 결과 반환을 지향합니다.** [공식 벤치마크](https://learn.microsoft.com/en-us/web-iq/concepts/benchmarks)는 **P95 지연 154ms(0.154초)로, 다음으로 빠른 비교 서비스보다 약 2배 빠르다**고 제시합니다(2026-11-08 측정). 한 번의 답변에 여러 도구 호출이 필요한 에이전트에서는 조회마다 드는 대기 시간을 줄이는 것이 중요합니다.
 
 > 속도 수치는 Microsoft가 공식 페이지에 제시한 성능 주장입니다. P95는 해당 측정에서 요청의 95%가 그 지연 시간 이내였다는 의미입니다. 이번 노트북의 실측값이나 모든 Vertical·지역·요청의 보장값, LLM의 최종 답변 생성 시간은 아닙니다. 실제 지연은 네트워크, 검색 조건, 결과 크기와 추가 크롤링 여부 등에 따라 달라집니다.
 
@@ -46,28 +52,30 @@ Playground의 **Vertical**은 조회할 정보의 종류 또는 기능을 선택
 | **Web** | 검색어에 관련된 웹 문서와 그라운딩 문맥 조회 | 문서 제목·출처·본문 또는 관련 문맥. 이 실습의 웹 검색 |
 | **Videos** | 관련 동영상 조회 | 영상 URL·게시자·길이, 제공되는 경우 요약·구간 정보. 동영상의 실제 출처·게시자 확인 |
 | **Browse** | 지정한 URL의 본문 추출 | 검색으로 찾은 페이지를 후속 조회해 읽을 본문. 새 검색어로 문서를 찾는 Web과 구분 |
-| **News** | 최근 뉴스 조회 | 최근 14일의 기사와 출처·내용. 더 오래된 정보는 Web 검색 활용 |
+| **News** | 최근 뉴스 조회 | 최근 30일 이내 기사와 출처·내용. 더 오래된 정보는 Web 검색 활용 |
 | **Images** | 관련 이미지 조회 | 이미지·썸네일 URL, 원문 페이지, 설명과 크기. 이 실습의 이미지 검색 |
 | **Classic** | 화면에는 Public APIs 항목으로 표시되지만, 확인한 공개 API 문서에는 상세 규격이 없음 | Web과의 차이와 사용 조건은 별도 확인. 이 실습에서는 호출하지 않음 |
 
-**Internal APIs 영역**: 첨부 화면에는 아래 항목이 모두 `BETA`로 표시됩니다. Public APIs와 동일한 고객 제공 범위로 안내하지 않습니다.
+**Ignite 2026 이후 공식 상태**: 2026-09-30 캡처의 Internal APIs 영역에 `BETA`로 보였던 항목 중 일부는 이제 공식 문서에 상태와 규격이 있습니다. 현재 Playground 메뉴 구성은 진행자가 행사 전에 확인합니다.
 
-| 화면의 Vertical | 설명 범위와 주의 사항 |
+| 항목 | 공식 상태와 호출 방법 |
 | --- | --- |
-| **Commerce** | 상거래 영역의 명칭으로 표시된 BETA 항목. 공식 소개에도 commerce 범위가 언급되지만, 공개 API 문서에서 상세 호출 규격은 확인되지 않음 |
-| **Finance · Places · Sports** | 각각 금융·장소·스포츠 영역의 명칭으로 표시된 BETA 항목. 실제 데이터 범위·최신성·호출 규격은 계정에 제공된 문서로 별도 확인 필요 |
-| **Auto** | [공식 문서 목록](https://webiq.microsoft.ai/llms.txt)에 Auto (Beta) REST API와 해당 기능이 허용된 프로필 조건이 안내됨. 이 실습에서는 호출하지 않음 |
-| **Sonic · AutoSuggest** | 화면에 노출된 BETA 항목. 확인한 공개 문서만으로 기능과 호출 규격을 확정할 수 없어 이름만으로 동작을 단정하지 않음 |
+| **Auto · Auto Advanced** | GA. `POST https://api.microsoft.ai/v3/auto` 또는 MCP 도구 `auto`. `mode`가 `lite`(기본)이면 출처를 골라 인용이 붙은 근거를 한 번에 반환하고, `advanced`이면 검색을 여러 차례 반복합니다([Auto](https://learn.microsoft.com/en-us/web-iq/reference/auto)) |
+| **Places** | GA. `POST https://api.microsoft.ai/v3/search/places` 또는 MCP 도구 `places`. 주소·영업시간 등 구조화된 장소 정보 |
+| **Weather** | GA. 별도 API 없이 Auto의 `responseFilter: ["weather"]`로 조회 |
+| **Commerce** | Private preview. AppID에 없으면 Web IQ 지원 요청으로 접근을 신청 |
+| **Finance · Sports** | 공식 FAQ 기준 전용 API 없음. Web 검색 사용 |
+| **Sonic · AutoSuggest** | 캡처 화면에만 보였고 공식 문서에서 규격을 확인하지 못함. 이름만으로 동작을 단정하지 않음 |
 
-`Public APIs`는 화면의 분류이지 누구나 승인 없이 사용할 수 있다는 뜻은 아닙니다. 또한 메뉴에 보인다는 것만으로 해당 계정의 호출 권한을 보장하지 않습니다. **이 핸즈온에서는 실제 호출을 검증한 Web·Images·Videos에 집중**합니다.
+메뉴에 보인다는 것만으로 해당 AppID의 호출 권한이 보장되지는 않습니다. 허용 서비스는 Profile Management의 **Allowed Services**에서 확인합니다. **이 핸즈온은 결과 필드를 직접 읽기 위해 Web·Images·Videos만 호출합니다.**
 
 ## 이 핸즈온에서 확인할 내용
 
 Microsoft Foundry와 Microsoft Copilot을 **웹·이미지·동영상**으로 검색하고, 같은 검색을 포털 밖의 Python에서 REST와 MCP로 호출합니다. 세 Vertical 모두 같은 검색어를 그대로 사용합니다.
 
-**진행자는 포털 시연·키 발급을, 참가자는 제공된 실습 키로 REST·MCP 직접 실행을 담당**합니다. 참가자가 Web IQ 포털에 접근하거나 서비스를 직접 배포·키 발급할 수 있다고 가정하지 않습니다. 외부 고객 실습과 키 제공이 허용되는지 진행자가 먼저 확인해야 하며, 키 발급 가능 여부만으로 공유 허용을 판단하지 않습니다. 허용된 키가 준비되지 않았다면 아래의 기존 캡처 분석으로 범위를 제한하고 직접 호출을 완료했다고 기록하지 않습니다.
+기본 진행 방식에서는 **진행자가 포털 시연·키 발급을, 참가자가 제공된 실습 키로 REST·MCP 직접 실행을 담당**합니다. 유료 Azure 구독이 있는 참가자는 [자신의 키를 직접 발급](#선택-참가자가-직접-키-발급)할 수도 있습니다. Visual Studio·무료 체험·학생 구독과 Azure 크레딧으로는 Web IQ를 사용할 수 없습니다. 진행자 키를 제공할 때는 외부 고객 실습과 키 제공이 허용되는지 진행자가 먼저 확인해야 하며, 키 발급 가능 여부만으로 공유 허용을 판단하지 않습니다. 허용된 키가 준비되지 않았다면 아래의 기존 캡처 분석으로 범위를 제한하고 직접 호출을 완료했다고 기록하지 않습니다.
 
-> 2026-09-30 확인: 공식 포털은 접근 대상을 **Limited Access**로 안내합니다. 개별 API 카드의 `GA` 표기를 모든 고객의 포털 접근 가능 여부와 혼동하지 마세요. 검색 결과와 UI는 변경될 수 있습니다.
+> Ignite 2026(2026-11) 이후 Web IQ는 모든 Azure 고객이 사용할 수 있습니다. 유료 Azure 구독에 **Microsoft Web IQ** 리소스를 만들고 [Developer Portal](https://webiq.microsoft.ai)에 연결하면 AppID와 API 키를 받을 수 있습니다([배포 가이드](https://learn.microsoft.com/en-us/web-iq/get-started/deploy-azure-portal)). 검색 결과와 UI는 변경될 수 있습니다.
 
 ## 목표와 준비
 
@@ -77,15 +85,17 @@ Microsoft Foundry와 Microsoft Copilot을 **웹·이미지·동영상**으로 �
 
 | 대상 | 준비 사항 |
 | --- | --- |
-| 고객·참가자 | 자신의 노트북·Python 환경과 진행자가 제공한 사용 허용된 실습 키. Web IQ 포털 계정은 전제하지 않음 |
-| 진행자 | Web IQ 접근 승인 계정, 고객 실습·키 제공 허용 확인, `web`·`images`·`videos` 서비스 권한, 전체 참가자 호출량에 맞는 할당량 |
+| 고객·참가자 | 자신의 노트북·Python 환경과 진행자가 제공한 사용 허용된 실습 키. 유료 Azure 구독이 있으면 직접 발급한 키도 가능 |
+| 진행자 | 유료 Azure 구독의 Web IQ 리소스와 이를 연결한 Developer Portal 계정, 고객 실습·키 제공 허용 확인, Allowed Services에 `web`·`images`·`videos`가 있는 AppID, 전체 참가자 호출량에 맞는 QPS |
 | 로컬 재실행 | Python 3.11 이상, VS Code Python·Jupyter 확장 또는 Jupyter, 인터넷 연결 |
 
-포털의 **Usage**와 해당 계정에 적용되는 계약·요금 조건을 진행자가 먼저 확인합니다. 무료 사용이나 공통 할당량을 가정하지 않습니다. 진행자 Playground 조회 6회, 참가자당 REST 6회·MCP 6회를 사용합니다. 20명이 각 노트북을 한 번씩 실행하면 참가자 검색은 총 240회이며 재실행과 05의 Web IQ 하위 조회는 별도입니다. 여러 키를 발급해도 계정 할당량이 늘어난다고 가정하지 않습니다. 이 랩 자체는 별도 LLM 호출이나 Azure 리소스 배포가 필요하지 않습니다.
+Web IQ는 호출 단위로 과금되며, 정가는 Web·Images·Videos 각각 1,000회당 $7입니다([요금](https://learn.microsoft.com/en-us/web-iq/resources/pricing)). 실제 청구액은 계약과 할인에 따라 다르므로 진행자가 포털 **Usage**와 Azure 비용을 확인합니다. 진행자 Playground 조회 6회, 참가자당 REST 6회·MCP 6회를 사용합니다. 20명이 각 노트북을 한 번씩 실행하면 참가자 검색은 총 240회(정가 기준 약 $1.68)입니다. 재실행과 05의 Web IQ 하위 조회는 별도입니다.
+
+AppID 하나의 기본 한도는 **초당 15회(15 QPS)**이고 모든 키가 이 한도를 공유하므로, 키를 여러 개 발급해도 한도는 늘지 않습니다([FAQ](https://learn.microsoft.com/en-us/web-iq/resources/faq#is-there-a-rate-limit)). 공동 키로 많은 참가자가 동시에 실행하면 HTTP 429가 날 수 있습니다. 실행 시점을 나누거나 미리 Developer Portal의 **Account settings → Request QPS increase**로 한도 상향을 요청합니다. 진행자 키를 쓰면 참가자는 별도 LLM 호출이나 Azure 리소스 배포가 필요하지 않습니다.
 
 ## 1. Playground 시연
 
-1. [Web IQ Playground](https://webiq.microsoft.ai/playground/)에 승인된 계정으로 로그인합니다.
+1. [Web IQ Playground](https://webiq.microsoft.ai/playground/)에 Web IQ 리소스를 연결한 계정으로 로그인합니다.
 2. **Playground**에서 사용할 **API Key**를 선택합니다.
 3. **Vertical**과 **Search Query**를 아래 표대로 지정하고 **Run Request**를 누릅니다.
 4. **Response**를 확인합니다. 이번 확인에서는 Web에 `JSON`·`Preview`가 있고 Images·Videos에는 `JSON`만 표시됐습니다.
@@ -144,11 +154,21 @@ Copilot 관련 이미지의 원문 페이지와 설명이 반환됐습니다. �
 2. 기존 키와 구별할 이름을 입력하고 **Create**를 누릅니다.
 3. 생성된 행의 **Copy API key**로 복사합니다. 키를 문서, 노트북 코드, 채팅 또는 Git에 붙여 넣지 않습니다.
 
-고객 실습에 허용된 행사 전용 키를 승인된 비밀 전달 수단으로 제공합니다. 정책·발급 한도에 따라 참가자별 키 또는 공동 키를 사용하되, 사용량 부담과 종료 후 폐기 시점을 안내합니다. “임시”라는 이름이 자동 만료를 뜻하지 않습니다. 참가자는 포털에서 발급하지 않고 아래 숨김 입력으로 전달받은 키를 사용합니다.
+고객 실습에 허용된 행사 전용 키를 승인된 비밀 전달 수단으로 제공합니다. 정책·발급 한도에 따라 참가자별 키 또는 공동 키를 사용하되, 사용량 부담과 종료 후 폐기 시점을 안내합니다. “임시”라는 이름이 자동 만료를 뜻하지 않습니다. 진행자 키를 받은 참가자는 포털에서 발급하지 않고 아래 숨김 입력으로 전달받은 키를 사용합니다.
 
 ![API 키 이름 입력 양식](../../assets/web-iq/07-create-api-key.png)
 
 이번 검증에서는 `webiq-workshop-20260930` 키를 실제로 발급해 REST와 MCP 양쪽에 사용했습니다. 캡처는 동일한 발급 양식을 다시 열어 키 이름만 표시한 화면이며, 추가 키를 만들거나 기존 `default` 키를 회전하지 않았습니다. 키 값은 포함하지 않았습니다.
+
+### (선택) 참가자가 직접 키 발급
+
+유료 Azure 구독이 있는 참가자만 해당합니다. 사용량은 자신의 구독에 청구됩니다([배포 가이드](https://learn.microsoft.com/en-us/web-iq/get-started/deploy-azure-portal)).
+
+1. [Azure Portal](https://portal.azure.com)에서 **Microsoft Web IQ**를 검색해 **Create**를 선택합니다. 구독·리소스 그룹·이름을 지정하고 Terms of Use에 동의한 뒤 **Review + create → Create**를 누릅니다.
+2. [Developer Portal](https://webiq.microsoft.ai)에서 **Get Started**를 선택하고 구독 소유 계정으로 로그인합니다. 해당 구독과 리소스를 고르고 **Finish**를 누르면 AppID가 생성됩니다.
+3. 위와 같은 방법으로 **Profile Management → API Keys**에서 키를 만들어 노트북에 입력합니다.
+
+실습이 끝나면 키를 폐기하고, 더 사용하지 않으면 만든 리소스 그룹을 정리합니다.
 
 ### 실행
 
@@ -175,13 +195,11 @@ Copilot 관련 이미지의 원문 페이지와 설명이 반환됐습니다. �
 
 REST와 같은 매개변수 및 결과 필드를 사용합니다. MCP 결과의 `structuredContent`가 없으면 공식 문서에 명시된 JSON 텍스트 대체 결과를 읽습니다. HTTP 연결 성공만으로 판단하지 않고 `isError`와 실제 결과 목록도 검사합니다.
 
-## 실제 검증 결과
+## 이전 검증 기록 (2026-09-30, Ignite 2026 이전)
 
-아래는 **2026-09-30의 이전 검색어 구성**을 로컬 Python 3.14.2 / `httpx 0.28.1` / `mcp 1.30.0`에서 실행한 기록입니다. 당시에는 Videos에만 `YouTube`를 덧붙였습니다.
+아래는 Ignite 2026 이전인 **2026-09-30**에 당시 검색어 구성(Videos에만 `YouTube` 추가)으로, 로컬 Python 3.14.2 / `httpx 0.28.1` / `mcp 1.30.0`에서 실행한 기록입니다. **현재 노트북으로는 다시 실행하지 않았으므로 현재 구성이 성공한다는 근거가 아닙니다.** 행사 전에 진행자가 현재 노트북을 재실행해 확인합니다.
 
-이후 위의 Playground 스크린샷은 동일 검색어 구성으로 교체됐습니다. 새 캡처가 아래의 과거 REST·MCP 실행 결과까지 재검증한 것은 아닙니다.
-
-2026-10-03에 세 Vertical의 검색어를 통일하면서 **검색 셀과 그 결과를 사용하는 발췌 셀의 이전 출력·실행 정보를 제거**했습니다. 설치·키 준비 셀의 과거 출력은 남아 있을 수 있지만 새 검색의 성공을 뜻하지 않습니다. 변경된 REST·MCP 요청은 오프라인 호출 검사로 확인했으며, 새 검색어의 실제 API 결과는 재실행하지 않았습니다.
+이후 Playground 스크린샷은 동일 검색어 구성으로 교체했지만, 아래 REST·MCP 결과를 재검증한 것은 아닙니다. 2026-10-03에 세 Vertical의 검색어를 통일했으며, 변경된 요청은 오프라인 호출 검사로만 확인했습니다. 두 노트북의 저장 출력은 모두 제거된 상태입니다.
 
 | 검증 대상 | 확인 결과 |
 | --- | --- |
@@ -192,33 +210,32 @@ REST와 같은 매개변수 및 결과 필드를 사용합니다. MCP 결과의 
 | MCP 검색 | 6회 모두 `isError=False`, 각 결과 목록 3건 |
 | 비밀값 | 발급 키가 노트북 소스와 저장된 출력에 없는지 검사 |
 
-예를 들어 Foundry 웹 검색의 실제 `traceId`는 REST `6abc6707c1f84e318dfb42d42cda851f`, MCP `6abc670ea9674c4d98d31cc54c326a5e`입니다. HTTP 요청 단위의 진단 식별자이며 재실행하면 바뀝니다. 이 결과는 재실행 시 같은 문서·순위·건수를 보장하지 않습니다.
-
 ## 오류와 정리
 
 | 증상 | 확인 사항 |
 | --- | --- |
-| 포털 로그인 불가 | Web IQ 승인 계정인지 확인. 조직 정책을 우회하지 않음 |
+| 포털 로그인 불가 | Azure Portal 오른쪽 위의 로그인 주소가 Web IQ 리소스를 연결한 주소와 같은지 확인. 조직이 Microsoft 테넌트로의 게스트 접근을 막았을 수 있으므로 IT 관리자에게 문의하고 정책을 우회하지 않음 |
 | HTTP 401 | 키 누락, 잘못된 키, 폐기된 키 |
-| HTTP 403 / MCP 도구 누락 | 계정별 허용 서비스와 키 권한 |
-| HTTP 429 | Usage의 할당량과 호출 빈도. 무한 재시도하지 않음 |
+| HTTP 403 / MCP 도구 누락 | AppID의 Allowed Services와 키 권한 |
+| HTTP 429 | AppID 기본 15 QPS를 모든 키가 공유. 실행 시점을 나누고 무한 재시도하지 않음 |
 | MCP `isError=True` | 도구 실행 오류. 매개변수·권한·서비스 상태 확인 |
 | 빈 결과 목록 | 검색어와 실제 응답 확인. 이 노트북은 성공으로 위장하지 않고 중단 |
 
 실습이 끝나면 노트북 커널을 종료하고, 설정했다면 `WEBIQ_API_KEY` 환경 변수를 제거합니다. 클라이언트와 MCP 세션은 코드의 컨텍스트 관리자에서 닫힙니다. 키 복사에 사용한 클립보드도 비웁니다.
 
-**데모 키는 자동 폐기하지 않았습니다.** 05의 통합 실습까지 끝난 뒤 진행자가 Profile Management에서 해당 행사 키만 폐기하고, 참가자는 로컬 환경 변수·노트북 세션과 자신의 KS에 남은 키 설정을 정리합니다. 공동 키 폐기는 그 키를 쓰는 모든 참가자의 호출을 중단시킵니다. 기존 기본 키나 다른 작업의 키는 삭제·회전하지 않습니다. 보안 정책에 따라 일시적으로 허용한 Edge의 **Allow JavaScript from Apple Events**도 자동화가 끝나면 해제합니다.
+**데모 키는 자동 폐기하지 않았습니다.** 05의 통합 실습까지 끝난 뒤 진행자가 Profile Management에서 해당 행사 키만 폐기하고, 참가자는 로컬 환경 변수·노트북 세션과 자신의 KS에 남은 키 설정을 정리합니다. 공동 키 폐기는 그 키를 쓰는 모든 참가자의 호출을 중단시킵니다. 기존 기본 키나 다른 작업의 키는 삭제·회전하지 않습니다.
 
 노트북 끝의 키 폐기 안내는 **해당 키를 사용하는 모든 실습을 마친 시점**에 적용합니다. 같은 키로 05를 이어서 진행한다면 03 종료 직후에는 폐기하지 않습니다.
 
 ## 참고 문서
 
-세부 문서 주소에서 소개 페이지만 보이면 승인 계정의 포털 접근 상태와 [공식 문서 목록](https://webiq.microsoft.ai/llms.txt)을 확인합니다. URL의 HTTP 200만으로 세부 규격을 읽었다고 판단하지 않습니다.
+Web IQ 공식 문서는 [Microsoft Learn](https://learn.microsoft.com/en-us/web-iq/)에 공개되어 있습니다. API 경로는 바뀌지 않았습니다(`https://api.microsoft.ai/v3/...`, MCP `https://api.microsoft.ai/v3/mcp`).
 
-- [Web IQ Overview](https://webiq.microsoft.ai/documentation/overview/)
-- [인증과 API 키](https://webiq.microsoft.ai/documentation/authentication/)
-- [Web REST API](https://webiq.microsoft.ai/documentation/api-reference/web/)
-- [Images REST API](https://webiq.microsoft.ai/documentation/api-reference/images/)
-- [Videos REST API](https://webiq.microsoft.ai/documentation/api-reference/videos/)
-- [MCP Server](https://webiq.microsoft.ai/documentation/mcp/)
+- [Web IQ Overview](https://learn.microsoft.com/en-us/web-iq/overview)
+- [인증과 API 키](https://learn.microsoft.com/en-us/web-iq/get-started/authentication)
+- [Web REST API](https://learn.microsoft.com/en-us/web-iq/reference/web-search)
+- [Images REST API](https://learn.microsoft.com/en-us/web-iq/reference/image-search)
+- [Videos REST API](https://learn.microsoft.com/en-us/web-iq/reference/video-search)
+- [MCP Server](https://learn.microsoft.com/en-us/web-iq/integrations/mcp)
+- [요금](https://learn.microsoft.com/en-us/web-iq/resources/pricing) · [FAQ(한도·약관·데이터 처리)](https://learn.microsoft.com/en-us/web-iq/resources/faq)
 - [전체 실습 목록](../../README.md)
