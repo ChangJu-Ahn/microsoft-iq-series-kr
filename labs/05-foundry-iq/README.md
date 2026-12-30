@@ -14,7 +14,7 @@
 | 준비 | [준비물·비용·구성](#1-먼저-알아둘-구성과-준비물) → [리소스 그룹](#2-새-리소스-그룹-만들기) |
 | 모델 | [Foundry 프로젝트·임베딩·채팅 모델](#3-foundry-프로젝트와-모델-두-개-준비하기) |
 | 데이터 | [Storage·컨테이너·189개 원본 업로드](#4-storage와-세-컨테이너-만들고-원본-업로드하기) |
-| Search | [리소스 생성](#5-새-azure-ai-search-만들기) → [연결·관리 ID 권한](#6-foundry와-search-연결하고-호출-권한-준비하기) |
+| Search | [리소스 생성](#5-새-foundry-iq-azure-ai-search-만들기) → [연결·관리 ID 권한](#6-foundry와-search-연결하고-호출-권한-준비하기) |
 | 문서 KS | [Word → Blob KS](#7-공정-kb를-만들면서-word-매뉴얼을-blob-ks로-연결하기) → [Import data로 인덱스 2개](#8-import-data로-문서-인덱스-두-개-만들기) → [인덱스 KS 2개](#9-품질-kb에-search-index-ks-두-개-추가하기) |
 | 원격 KS | [Mock MCP](#10-공정-kb에-mock-mes-mcp-ks-추가하기) → [기존 Fabric Data Agent](#11-기존-fabric-data-agent를-새-ks로-연결하기) → [Work IQ](#12-work-iq-ks와-전용-인증-설정-만들기) |
 | 완료 | [최종 확인·API 호출](#13-최종-확인과-api-호출) → [실습 후 정리](#14-실습-후-리소스-정리) |
@@ -157,6 +157,8 @@ TPM은 예약 요금이 아니라 처리량 한도입니다. 화면에서 **자�
 
 ![임베딩과 채팅 모델 배포가 모두 Succeeded인 화면](../../assets/foundry-iq/20-models-ready.png)
 
+KB 모델은 호출하는 REST API 버전의 [지원 모델 목록](https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-create-knowledge-base#supported-models)에 있어야 합니다. `gpt-5.2`는 13절의 `2026-11-01-preview`에서 지원되지만 GA `2026-10-01`에서는 지원되지 않습니다. 발표자용 기존 KB는 `2026-11-01-preview` 전용인 `gpt-6.1-sol`을 사용합니다.
+
 ## 4. Storage와 세 컨테이너 만들고 원본 업로드하기
 
 ### 4-1. Storage account
@@ -246,11 +248,14 @@ TPM은 예약 요금이 아니라 처리량 한도입니다. 화면에서 **자�
 
 **여기까지의 완료 기준은 9 / 110 / 70개입니다.** 이후 인덱스의 문서 수는 청크 분할 때문에 원본 파일 수와 달라질 수 있습니다.
 
-## 5. 새 Azure AI Search 만들기
+## 5. 새 Foundry IQ (Azure AI Search) 만들기
 
 KS·KB가 저장될 Search가 먼저 필요합니다. 따라서 Blob KS도 Search를 만든 뒤 추가합니다.
 
-1. Azure Portal에서 **Azure AI Search → Create**를 선택합니다.
+> [!NOTE]
+> Azure AI Search는 2026년 11월 **Foundry IQ (Azure AI Search)**로 이름이 바뀌었습니다. 엔드포인트(`*.search.windows.net`), REST API, 역할 이름은 그대로입니다. 이 가이드의 화면은 이름 변경 전에 촬영해 `Azure AI Search`로 표시됩니다. [공식 안내](https://learn.microsoft.com/azure/search/whats-new#azure-ai-search-is-now-foundry-iq)
+
+1. Azure Portal에서 **Foundry IQ (Azure AI Search) → Create**를 선택합니다.
 2. 새 리소스 그룹, 고유한 서비스 이름, `East US`를 입력합니다.
 3. **Change Pricing Tier**에서 **Basic → Select**를 선택합니다.
 
@@ -278,12 +283,14 @@ KS·KB가 저장될 Search가 먼저 필요합니다. 따라서 Blob KS도 Searc
 
 ![새 Search 리소스의 Overview](../../assets/foundry-iq/29-search-ready.png)
 
+**Microsoft Entra 토큰 허용:** 새 Search의 **Settings → Keys → API access control**이 `Role-based access control` 또는 `Both`인지 확인합니다. 새 서비스의 기본값은 `API Key`이며, 12절 REST 대체 절차와 13절 노트북은 Entra 토큰으로 호출합니다. `API Key`이면 `Both`로 바꿉니다. [역할 기반 접근 사용](https://learn.microsoft.com/azure/search/search-security-enable-roles)
+
 ## 6. Foundry와 Search 연결하고 호출 권한 준비하기
 
 ### 6-1. 새 Search를 새 프로젝트에 연결
 
 1. Microsoft Foundry의 **새 프로젝트**에서 **Build → Knowledge**를 엽니다.
-2. **Foundry IQ resource**에서 `srch-foundry-iq-guide-261004`에 해당하는 자신의 새 Search를 선택합니다.
+2. **Foundry IQ resource**에서 `srch-foundry-iq-guide-261004`에 해당하는 자신의 새 Search를 선택합니다. **Managed by Foundry**가 보여도 선택하지 않습니다. 관리형 Foundry IQ는 제한 프리뷰이며 [지원하는 KS·설정이 다릅니다](https://techcommunity.microsoft.com/blog/azure-ai-foundry-blog/foundry-iq-now-managed-for-you-in-every-foundry-project/4573316). 이 실습의 인덱스와 MCP·Fabric·Work IQ KS는 5절의 Search에 만듭니다.
 3. **Auth Type → Project Managed Identity**를 선택합니다.
 4. **Connect**를 누릅니다.
 
@@ -658,6 +665,9 @@ list_equipments
 
 ## 12. Work IQ KS와 전용 인증 설정 만들기
 
+> [!NOTE]
+> Work IQ KS는 **공개 프리뷰**입니다. [공식 문서](https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-work-iq)의 지원 표는 REST API(`2026-11-01-preview`)와 .NET·Python SDK만 지원으로, Azure Portal·Foundry 포털은 미지원으로 표시합니다. 12-5의 포털 화면은 2026-10 촬영 기록입니다. 포털에 Work IQ 메뉴가 없으면 12-5의 REST 대체 절차를 사용합니다.
+
 > [!IMPORTANT]
 > 촬영 당시 **기존 Work IQ KS는 빈 `workIQParameters`를 사용하는 이전 설정**이었지만, **새 Foundry 생성 화면은 Application ID와 Federated credential ID를 필수로 요구**했습니다.
 >
@@ -719,13 +729,16 @@ list_equipments
 
 ![Search 사용자 토큰용 user_impersonation 권한](../../assets/foundry-iq/64-search-delegated-permission.png)
 
-6. 관리자가 **Grant admin consent for \<테넌트 이름\> → Yes**를 선택합니다.
-7. 두 권한의 Status가 **Granted for \<테넌트\>**인지 확인합니다.
+6. 다시 **Add a permission → APIs my organization uses**에서 12-1의 **새 Application ID**를 검색해 이 앱을 선택하고, **Delegated permissions → access_as_user → Add permissions**를 누릅니다. 13절 노트북은 이 앱으로 로그인해 `access_as_user` 토큰을 받으므로 이 앱이 클라이언트 앱 역할도 합니다. 관리자가 아닌 참가자는 이 권한과 동의가 없으면 로그인 단계에서 동의 오류가 날 수 있습니다.
+7. 관리자가 **Grant admin consent for \<테넌트 이름\> → Yes**를 선택합니다.
+8. 세 권한의 Status가 **Granted for \<테넌트\>**인지 확인합니다. 아래 화면은 `access_as_user`를 추가하기 전, 관리자 계정으로 촬영·검증한 상태입니다.
 
 ![새 앱의 위임 권한과 관리자 동의 완료](../../assets/foundry-iq/65-workiq-admin-consent.png)
 
 > [!WARNING]
 > `WorkIQAgent.Ask`는 “읽기만 가능한 권한”이 아닙니다. Work IQ가 지원하는 사용자 범위의 작업 기능도 포함할 수 있습니다. 이 실습은 조회·요약만 요청하며 메일 발송이나 일정·문서·업무 데이터 변경을 요청하지 않습니다. 조직의 Work IQ 사용 정책과 과금 조건을 먼저 확인하세요.
+>
+> Work IQ에는 읽기 전용 [`WorkIQ.Read`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/work-iq/permissions) 위임 권한도 있지만, Work IQ KS 공식 절차는 `WorkIQAgent.Ask`를 요구합니다.
 
 ### 12-4. 새 Search만 신뢰하는 Federated credential
 
@@ -755,6 +768,8 @@ list_equipments
 
 ![생성한 federated credential을 열어 확인. ID는 브라우저 주소에서 복사](../../assets/foundry-iq/67-workiq-credential-id.png)
 
+Azure CLI를 쓴다면 `az ad app federated-credential list --id <Application ID> --query "[].{name:name,id:id}" -o table`의 `id`가 같은 값입니다.
+
 **서로 다른 세 ID를 구분하세요.**
 
 - **Application (client) ID:** 새 앱 등록의 ID
@@ -780,6 +795,33 @@ Credential 이름이나 Search principal ID를 Federated credential ID 칸에 �
 
 3. **Create**를 누르고 KS 생성이 완료될 때까지 기다립니다.
 4. KB 화면에서 **Save**를 누르고 저장이 완료될 때까지 기다립니다.
+
+**포털에 Work IQ 메뉴가 없을 때 (REST 대체)**
+
+1. 자신의 계정에 새 Search의 **Search Service Contributor** 역할을 부여합니다. 방법은 13-2와 같고 역할 이름만 다릅니다. 5절의 `API access control` 설정도 확인합니다.
+2. Azure CLI로 실습 계정에 로그인한 터미널에서 아래 값을 자신의 값으로 바꿔 실행합니다. 같은 테넌트라면 `tenantId`는 생략합니다.
+
+```bash
+SEARCH_ENDPOINT="https://<새 Search 이름>.search.windows.net"
+TOKEN=$(az account get-access-token --scope https://search.azure.com/.default --query accessToken -o tsv)
+curl -sS -X PUT "$SEARCH_ENDPOINT/knowledgesources/ks-quality-workiq-guide?api-version=2026-11-01-preview" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -w "\nHTTP %{http_code}\n" \
+  -d '{
+    "name": "ks-quality-workiq-guide",
+    "kind": "workIQ",
+    "description": "Microsoft 365의 메일, Teams 대화, 회의 및 공유 문서에서 제조 운영과 관련된 협업 맥락을 찾습니다. 설비 ID, 로트 ID, 작업지시 번호, 관련 기간과 담당자로 논의·요청·결정·후속 조치를 검색합니다. 실제 운영 수치는 Fabric에서 확인하고, 이 소스는 로그인한 사용자가 접근할 수 있는 협업 기록을 제공합니다.",
+    "workIQParameters": {
+      "entraAppAuthentication": {
+        "applicationId": "<12-1의 Application (client) ID>",
+        "federatedCredentialId": "<12-4의 Federated credential ID>"
+      }
+    }
+  }'
+```
+
+3. `HTTP 200` 또는 `201`을 확인합니다. 토큰은 출력·저장하지 않습니다.
+4. Foundry의 **quality-investigation-kb-guide → Add sources → Use existing sources**에서 `ks-quality-workiq-guide`만 선택하고 **Add existing → Save**를 누릅니다.
 
 인증 필드를 비우고 기존 KS의 옛 설정을 그대로 복사하는 것은 이 신규 생성 화면의 대체 절차가 아닙니다. 제공 상태와 인증 요구사항은 [공식 Work IQ KS 문서](https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-work-iq)를 함께 확인합니다.
 
@@ -836,8 +878,13 @@ PROCESS_KB_NAME = "process-assistance-kb-guide"
 QUALITY_KB_NAME = "quality-investigation-kb-guide"
 TENANT_ID = "b6dd05dd-72f3-49f5-80e4-866e3a943565"
 WORKIQ_APP_ID = "7ffd13e7-a7f5-4df0-b295-f0675e459ed6"
-API_VERSION = "2026-08-01-preview"
+API_VERSION = "2026-11-01-preview"
 ```
+
+`API_VERSION`은 노트북 기본값 `2026-11-01-preview`를 그대로 둡니다. GA `2026-10-01`은 MCP·Fabric Data Agent·Work IQ KS를 지원하지 않습니다. 13-4의 2026-10-04 검증은 당시 `2026-08-01-preview`로 실행했습니다.
+
+> [!NOTE]
+> [helper/code/knowledge_bases_v2.py](helper/code/knowledge_bases_v2.py)는 발표자용 기존 v2 KB·KS를 만든 이력 코드이며 `2026-08-01-preview`를 그대로 사용합니다. 이 코드의 Work IQ KS는 빈 `workIQParameters`를 쓰던 이전 정의를 복제했으므로 다시 실행하지 않습니다. 새 Work IQ KS는 12절 절차로 만듭니다.
 
 3. **2. MSAL 사용자 로그인**을 실행합니다. Work IQ 앱의 `access_as_user` assertion과 Search 사용자 토큰을 받습니다. **토큰 원문은 출력·캡처·커밋하지 않습니다.**
 4. **3. KB 호출과 로그 파싱 준비** 셀에서 `V2_SOURCES`만 다음 구성으로 바꿉니다. 나머지 호출·로그 도우미는 유지합니다.
@@ -886,6 +933,19 @@ v2_quality_result = retrieve_v2_trace(QUALITY_KB_NAME, v2_quality_question)
 ```
 
 7. 노트북의 로그 확인 셀에서 소스별 활동, 오류, reference와 답변의 인용을 대조합니다. `HTTP 200`뿐 아니라 **공정 2개 / 품질 4개 모두 `근거 수신`**인지 확인합니다.
+
+#### 실행 기록으로 질문 분해 확인하기
+
+2026-12-24 발표자용 기존 KB(KB 모델 `gpt-6.1-sol`)에 질문 9개를 Low·Medium으로 각각 직접 retrieve(18회)해 **관찰한 동작**입니다. 문서화된 설정이 아닙니다.
+
+- Search Index·Blob·MCP·Web IQ 소스에는 Foundry IQ가 질문을 다시 쓰고 나눈 하위 질의가 전달됐습니다.
+- Fabric Data Agent·Work IQ·Fabric Ontology 소스에는 사용자 원 질문이 그대로, 첫 계획 단계에서 한 번만 전달됐고 두 번째 단계에서는 다시 조회되지 않았습니다.
+- Medium은 연쇄 질문에 두 번째 계획 단계를 추가했습니다(LOT0012 → 직전 공정 설비 EQP-CMP01 → 매뉴얼·Web IQ 질의, 최근 NCR 5건 → 작업지시·인수인계 질의 10개). Low는 노트북 질문 7개 중 3개에서 첫 조회 후 멈췄습니다.
+- 메일 → 로트 → 센서 질문에서 원 질문을 받은 Fabric은 데이터 없이 `lot_id`를 요청했고, 로트 ID를 넣은 질문에는 검사·NCR·센서 데이터를 반환했습니다.
+
+연쇄 질문은 Medium을 유지하고, 로그의 **2. 실제 검색·도구 입력**에서 각 소스가 실제로 받은 질의를 확인합니다. Fabric 데이터가 필요하면 질문에 로트·설비·NCR 식별자를 넣습니다.
+
+KB를 Foundry 에이전트에 연결할 때는 KB의 MCP 엔드포인트(`/knowledgebases/<KB 이름>/mcp`)를 사용합니다. [공식 연결 방법](https://learn.microsoft.com/azure/foundry/agents/how-to/foundry-iq-connect) · 발표자 데모는 [06 Hosted Agent](../06-hostedagent/README.md)를 참고합니다.
 
 ### 13-4. 이번 신규 구축의 실제 검증 결과
 
@@ -937,13 +997,15 @@ v2_quality_result = retrieve_v2_trace(QUALITY_KB_NAME, v2_quality_question)
 | 모델이 선택 목록에 없음 | 카탈로그가 아니라 **해당 새 프로젝트의 Deployments**에서 Succeeded인지 확인 |
 | Storage 연결 403 | Public network 설정과 **Search 관리 ID의 Storage 읽기 역할** 확인. 익명 공개로 바꾸지 않음 |
 | 임베딩 `PermissionDenied` | **새 Foundry 리소스**에서 Search 관리 ID의 Cognitive Services OpenAI User 역할 확인 |
+| Blob KS 추출·KB 답변 합성의 권한 오류 | Search 관리 ID에 새 Foundry 리소스 범위의 **Cognitive Services User**도 있는지 확인. [Blob KS 문서](https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-blob)는 `Standard` 추출에 이 역할을 요구 |
+| 노트북 호출 HTTP 401·403 | 5절의 `API access control`이 `Both` 또는 `Role-based access control`인지, 13-2 역할이 전파됐는지 확인 |
 | 인덱스가 KS 선택 목록에 없음 | semantic configuration과 새 Search 선택을 확인하고, KB 저장 완료 후 새로 고침 |
 | `Success`지만 처리 수가 0 | 이전 실패 파일이 실제 인덱스에 있는지 확인. 필요할 때만 **새 인덱서** Reset 후 Run |
 | Work IQ 앱·credential 입력 오류 | 앱 ID, Search principal ID, credential ID를 혼동했는지 확인 |
-| Work IQ 인증·동의 실패 | Work IQ 테넌트 활성화, `WorkIQAgent.Ask` 동의, `access_as_user`, 새 Search용 FIC 확인 |
+| Work IQ 인증·동의 실패 | Work IQ 테넌트 활성화, `WorkIQAgent.Ask` 동의, `access_as_user` 범위와 같은 앱의 API 권한(12-3의 6), 새 Search용 FIC 확인 |
 | `AADSTS650057` | 새 앱의 Azure Cognitive Search `user_impersonation` 권한과 동의 확인 |
 | Fabric 근거 없음 | workspace/agent ID, 게시 상태, 로그인 사용자의 원본 접근 권한, 소스 오류 확인 |
-| Fabric 100초 timeout / HTTP 206 | 성공으로 처리하지 않음. 해당 원격 소스를 좁은 질문으로 확인하고 재시도. 기존 Data Agent를 임의 변경하지 않음 |
+| Fabric 100초 timeout / HTTP 206 | 성공으로 처리하지 않음. 해당 원격 소스를 좁은 질문으로 확인하고 재시도. 기존 Data Agent를 임의 변경하지 않음. 반복되면 질문에 식별자를 넣고, 관계 조회는 [06의 Fabric 온톨로지 KB](../06-hostedagent/README.md#decision-모델과-온톨로지-kb-최초-1회) 예시를 참고 |
 
 ## 14. 실습 후 리소스 정리
 
