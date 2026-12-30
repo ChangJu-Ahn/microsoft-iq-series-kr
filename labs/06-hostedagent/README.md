@@ -404,6 +404,12 @@ foundation what-if/배포 → ACR 원격 빌드 → 웹 what-if/배포 → **새
 - 처음 넣은 온톨로지 예시 "LOT0004와 연결된 설비·검사·처분 관계"는 Search→Fabric 온톨로지 호출의 100초 제한으로 HTTP 502가 재현되어 "NCR-2026-0009와 연결된 로트·검사·처분 관계"로 바꿨고, 바꾼 질문은 자동 선택 경로에서 통과했습니다(72.5초).
 - 서버 측 trace는 연결된 Application Insights에서 `invoke_agent` 요청으로 확인했습니다. Foundry 포털 Traces 화면은 직접 열어 확인하지 않았습니다.
 
+2026-12-30 **API 버전·Web IQ 표시·온톨로지 전환 기록**입니다. Hosted Agent v9와 웹 `ca-iq-demo-web--0000020`을 배포했습니다.
+
+- 조회·카탈로그 API를 `2026-11-01-preview`로 바꿨습니다. 세 KB 직접 조회와 `evaluate.py --auto-route --only 0 3 7`(공정·품질·온톨로지)이 모두 HTTP 200, 라우팅 정답, 모든 KS 근거·인용, 답변 점검 통과였습니다(54~104초).
+- Web IQ 근거 미리보기를 출처당 200자로 제한하고 `/demo` 기록의 Web IQ 13건도 200자로 줄였습니다.
+- Fabric Data Agent `factory_dataagent`의 소스를 구버전 `Factory_Ontology`(2027-03-31 지원 종료)에서 `Factory_Ontology_NewExperience`로 바꾸고 `Support group by in GQL.` 지침을 추가해 게시했습니다. 02 기본 질문 1은 14건(대기 7·반려 7)으로 기존 기록과 같았고, 설비 센서 시계열 질문도 응답했습니다. 품질 KB를 통한 NCR-2026-0009·LOT0004 조회에서 Fabric 근거가 반환됐습니다.
+
 **이미 등록한 동일 URL·동일 Entra 앱의 소스만 재배포**하는 경우에는 다음 명령으로 기존 앱 등록을 건드리지 않을 수 있습니다. 이 옵션은 Graph 조회·변경을 하지 않으며, 신규 URL/앱 최초 배포에는 사용하지 않습니다. 실행 후 실제 브라우저 로그인을 확인합니다.
 
 ```bash
