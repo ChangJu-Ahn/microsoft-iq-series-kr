@@ -27,8 +27,8 @@ textarea{line-height:1.7;resize:vertical}select{margin-bottom:22px}.label-row{di
 #answer table{display:block;max-width:100%;overflow-x:auto;border:1px solid #e1e6ef;border-radius:8px;margin:1em 0}
 #answer th,#answer td{white-space:normal;min-width:100px;vertical-align:top;padding:10px 14px}
 #answer .align-left{text-align:left}#answer .align-center{text-align:center}#answer .align-right{text-align:right}
-#answer a.citation,.citation-missing{display:inline-block;font-size:11px;font-weight:700;line-height:1.5;text-decoration:none;border:1px solid currentColor;border-radius:6px;padding:1px 6px;margin:0 3px;vertical-align:baseline}
-#answer a.citation:hover{outline:2px solid currentColor;outline-offset:1px}#answer .citation-missing,.reference-missing{color:#ad4d18;background:#fff3e8}
+#answer a.citation,.grounding a.citation,.citation-missing{display:inline-block;font-size:11px;font-weight:700;line-height:1.5;text-decoration:none;border:1px solid currentColor;border-radius:6px;padding:1px 6px;margin:0 3px;vertical-align:baseline}
+#answer a.citation:hover,.grounding a.citation:hover{outline:2px solid currentColor;outline-offset:1px}#answer .citation-missing,.reference-missing{color:#ad4d18;background:#fff3e8}
 .source-mes{color:#1c6590!important;background:#edf7ff!important}.source-web{color:#6c44a2!important;background:#f3edff!important}.source-manual{color:#86601d!important;background:#fff7e6!important}.source-fabric{color:#176a56!important;background:#eaf8f2!important}.source-document{color:#3e5c89!important;background:#eef3fc!important}.source-work{color:#875082!important;background:#f9eff8!important}.source-unknown{color:#5b6680!important;background:#f0f2f6!important}
 #sources .missing{color:#975b08!important;background:#fff3e5!important}
 #answer-sources-section{border-top:1px solid #e5e9f1;margin-top:26px;padding-top:18px}.reference-card{border:1px solid #dce4f0;border-radius:9px;margin:9px 0;padding:14px 16px;scroll-margin-top:22px}
@@ -84,4 +84,4 @@ footer{text-align:center;font-size:11px;color:#7c8aa3;padding:24px} [hidden]{dis
 @media(max-width:600px){.toolbar{flex-wrap:wrap}.demo-tools .button{padding:10px 12px;font-size:12px}}
 .architecture-branch[data-kb="ontology"]{grid-column:1/-1}.decision-note{color:#5b46a8!important}
 .route-summary{font-size:13px;color:#3d3580;background:#f2f0fc;border-radius:8px;padding:10px 14px;margin-top:10px}
-.guard{font-size:13px;border-radius:8px;padding:10px 14px;margin-top:12px}.guard-ok{color:#286641;background:#edf6f0}.guard-warning{color:#8a4b05;background:#fff3e2;border:1px solid #f0c27a}.guard-unavailable{color:#5b6680;background:#f0f2f6}
+.grounding{font-size:13px;border-radius:8px;padding:10px 14px;margin-top:12px}.grounding p{margin:0}.grounding ul{margin:8px 0 0;padding-left:18px}.grounding li{margin:6px 0;line-height:1.5}.grounding li .citation{margin-left:6px}.grounding-level{font-weight:600;margin-right:6px}.grounding-ok{color:#286641;background:#edf6f0}.grounding-warning{color:#8a4b05;background:#fff3e2;border:1px solid #f0c27a}.grounding-info,.grounding-unavailable{color:#5b6680;background:#f0f2f6}

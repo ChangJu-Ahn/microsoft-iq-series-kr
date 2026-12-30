@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {kbLabel, routeAccepted, routeSummary, guardSummary} from "../static/decision-view.js";
+import {kbLabel, routeAccepted, routeSummary, groundingSummary} from "../static/decision-view.js";
 
 test("route summary names the chosen KB, its probability and the threshold", () => {
   assert.equal(kbLabel("ontology"), "Fabric IQ 온톨로지 · 관계 조회");
@@ -8,18 +8,30 @@ test("route summary names the chosen KB, its probability and the threshold", () 
     "Decision-1.1 자동 선택 → 품질 이슈 · 후속 조치 · 선택 확률 99.99% · 0.912초 (기준 80%)");
 });
 
-test("guard summary distinguishes pass, warning and unavailable", () => {
-  assert.deepEqual(guardSummary({available: true, flagged: false, probability: 0.00001, seconds: 0.8}), {
-    className: "guard-ok",
-    text: "✓ 답변 표현 점검(Decision-1.1): 원인 확정·출하 승인 표현 없음 · 해당 확률 0.00% · 0.8초"
+test("grounding summary counts cited sentences and lists the ones to compare with evidence", () => {
+  assert.deepEqual(groundingSummary({available: true, checked: 12, supported: 12, flagged: [], unchecked: 0, seconds: 1.2}), {
+    className: "grounding-ok",
+    text: "✓ 근거 대조(Decision-1.1): 인용 문장 12개 모두 인용한 근거 원문과 일치 · 1.2초",
+    items: []
   });
-  assert.deepEqual(guardSummary({available: true, flagged: true, probability: 0.97, seconds: 0.8}), {
-    className: "guard-warning",
-    text: "⚠ 답변 표현 점검(Decision-1.1): 원인 확정 또는 출하 승인으로 읽힐 수 있는 표현이 있습니다. 근거와 함께 검토하세요 · 해당 확률 97.00% · 0.8초"
+  const flagged = [{text: "처분은 선별입니다.", refs: ["4"], score: 1.2, level: "핵심 사실이 근거에 없음"}];
+  assert.deepEqual(groundingSummary({available: true, checked: 12, supported: 11, flagged, unchecked: 2, seconds: 1.5}), {
+    className: "grounding-warning",
+    text: "⚠ 근거 대조(Decision-1.1): 인용 문장 12개 중 1개는 인용한 근거에서 바로 확인되지 않습니다. 아래 문장을 근거 카드와 비교하세요 · 대조 실패 2개 · 1.5초",
+    items: flagged
   });
-  assert.deepEqual(guardSummary({available: false, code: "DecisionError", http_status: 429}), {
-    className: "guard-unavailable",
-    text: "답변 표현 점검 불가(DecisionError · HTTP 429). 답변 자체는 완료됐습니다."
+});
+
+test("grounding summary separates nothing-to-check from unavailable", () => {
+  assert.deepEqual(groundingSummary({available: true, checked: 0, supported: 0, flagged: [], unchecked: 0, seconds: 0}), {
+    className: "grounding-info",
+    text: "근거 대조(Decision-1.1): 반환 근거를 인용한 문장이 없어 대조하지 않았습니다.",
+    items: []
+  });
+  assert.deepEqual(groundingSummary({available: false, code: "DecisionError", http_status: 429}), {
+    className: "grounding-unavailable",
+    text: "근거 대조 불가(DecisionError · HTTP 429). 답변 자체는 완료됐습니다.",
+    items: []
   });
 });
 

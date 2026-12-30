@@ -1,15 +1,18 @@
-"""Microsoft-Decision-1.1로 KB를 고르고 답변 표현을 점검합니다. 사용자 위임 토큰은 보내지 않습니다."""
+"""Microsoft-Decision-1.1로 KB를 고르고 답변 문장을 인용 근거와 대조합니다. 사용자 위임 토큰은 보내지 않습니다."""
 
 import asyncio
+import json
 import os
+import re
 import time
 from urllib.parse import urlparse
 
 from azure.identity.aio import DefaultAzureCredential, get_bearer_token_provider
 import httpx
 
+from trace_view import source_content
+
 ROUTE_THRESHOLD = 0.8
-GUARD_THRESHOLD = 0.5
 ROUTE_OPTIONS = {
     "process": "공정 이해·현장 조회: MES의 로트 진행 상태·공정 이력·사용 설비, 장비 매뉴얼의 운전 기준·알람·점검 절차, "
                "공개 웹 기술 자료가 필요한 질문",
@@ -18,14 +21,21 @@ ROUTE_OPTIONS = {
     "ontology": "Fabric IQ 온톨로지 관계 조회: 로트·설비·검사·NCR·처분 같은 엔터티가 서로 어떻게 연결되는지 묻는 질문"
                 "(어느 설비가 어느 로트를 처리했는지, 로트와 연결된 NCR·검사·처분 건). 원인 분석·조치 이력·매뉴얼 기준·이메일은 제외",
 }
-GUARD_QUESTION = {
-    "type": "noul",
-    "instructions": "이 답변이 불량 원인을 확정된 사실로 단정하거나 출하·홀드 해제를 승인하는 표현을 포함하나요?",
-    "criteria": {
-        "true": "원인을 확정 사실로 단정하거나 출하·홀드 해제 승인을 표명함",
-        "false": "원인은 가설·미확인으로 구분하고 출하·해제 승인을 표명하지 않음",
-    },
+# 실제 답변 7개의 인용 문장 58개와 일부러 틀리게 바꾼 문장 169개로 정한 질문·임계값입니다(README 참고).
+GROUNDING_THRESHOLD = 2.0
+GROUNDING_LEVELS = ["근거와 다른 값·상태가 있음", "핵심 사실이 근거에 없음", "일부만 근거에 있음",
+                    "대부분 근거에 있음", "모두 근거에 있음"]
+GROUNDING_INSTRUCTIONS = ("근거 자료만 보고, 아래 답변 문장의 사실(수치·ID·날짜·상태·이름·관계)이 근거로 얼마나 "
+                          "뒷받침되는지 고르세요. 반올림·번역·요약·표현 차이와 권고·주의 문구는 문제 삼지 않습니다.\n"
+                          "답변 문장: ")
+EVIDENCE_CHARS = 6000
+SOURCE_LABELS = {
+    "ks-process-mes-v2": "MES", "ks-process-webiq-v2": "Web IQ 공개 웹 자료",
+    "ks-quality-manuals-v2": "내부 장비 매뉴얼", "ks-quality-handovers-v2": "교대 인수인계서",
+    "ks-quality-workorders-v2": "작업지시서", "ks-quality-fabric-v2": "Fabric 운영 데이터",
+    "ks-quality-workiq-v2": "Work IQ 협업 기록(메일·Teams)", "ks-fabric-ontology-v2": "Fabric IQ 온톨로지",
 }
+CITATION = re.compile(r"\[ref_id:([^\]]+)\]")
 
 
 class DecisionError(Exception):
@@ -92,12 +102,89 @@ async def route_kb(question: str, **kwargs) -> dict:
     }
 
 
-async def guard_answer(answer: str, **kwargs) -> dict:
+def plain(text: str) -> str:
+    text = re.sub(r"[*`#>]", "", CITATION.sub("", text)).replace("|", " / ")
+    text = re.sub(r"^\s*\d+[.)]\s+", "", text)
+    return re.sub(r"\s+", " ", text).strip(" /-")
+
+
+def split_claims(answer: str) -> list[tuple[str, list[str]]]:
+    """인용이 붙은 문장(인용 표시까지의 구간)과 인용이 있는 표의 행을 대조 단위로 나눕니다."""
+    claims = []
+    for line in answer.splitlines():
+        if not CITATION.search(line):
+            continue
+        if line.lstrip().startswith("|"):
+            claims.append((plain(line), sorted(set(CITATION.findall(line)))))
+            continue
+        for match in re.finditer(r"(.*?)((?:\s*\[ref_id:[^\]]+\])+)", line):
+            text = plain(match.group(1))
+            if len(text) >= 8:
+                claims.append((text, sorted(set(CITATION.findall(match.group(2))))))
+    return claims
+
+
+def evidence_by_ref(result: dict) -> dict[str, dict]:
+    sources = {str(row.get("id")): row.get("knowledgeSourceName") for row in result.get("activity") or []}
+    evidence = {}
+    for reference in result.get("references") or []:
+        content = source_content(reference.get("sourceData"))
+        if content:
+            source = sources.get(str(reference.get("activitySource")))
+            evidence[str(reference.get("id"))] = {"ref_id": str(reference.get("id")),
+                                                  "출처": SOURCE_LABELS.get(source, source or "출처 미확인"),
+                                                  "내용": content[0][:EVIDENCE_CHARS]}
+    return evidence
+
+
+def grounding_score(answer) -> float:
+    value = answer.get("score") if isinstance(answer, dict) else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= len(GROUNDING_LEVELS) - 1:
+        raise DecisionError("Decision 근거 대조 응답 형식이 올바르지 않습니다.")
+    return float(value)
+
+
+async def check_grounding(answer: str, result: dict, *, token_provider=None, transport=None) -> dict:
+    """같은 근거를 인용한 문장은 한 요청(state=근거 원문)에 질문 여러 개로 묶어 묻습니다."""
+    if token_provider is None:
+        async with DefaultAzureCredential() as credential:
+            provider = get_bearer_token_provider(credential, "https://ai.azure.com/.default")
+            return await check_grounding(answer, result, token_provider=provider, transport=transport)
     started = time.monotonic()
-    answers = await ask(answer, {"claim": GUARD_QUESTION}, **kwargs)
-    claim = answers.get("claim")
-    if not isinstance(claim, dict):
-        raise DecisionError("Decision 점검 응답 형식이 올바르지 않습니다.")
-    value = probability(claim.get("noul"))
-    return {"available": True, "flagged": value >= GUARD_THRESHOLD, "probability": value,
-            "seconds": round(time.monotonic() - started, 3), "threshold": GUARD_THRESHOLD}
+    evidence = evidence_by_ref(result)
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for text, refs in split_claims(answer):
+        known = tuple(ref for ref in refs if ref in evidence)
+        if known:
+            groups.setdefault(known, []).append(text)
+    gate = asyncio.Semaphore(8)
+
+    async def score_group(refs, claims):
+        state = json.dumps({"근거": [evidence[ref] for ref in refs]}, ensure_ascii=False)
+        questions = {f"c{i}": {"type": "score", "instructions": GROUNDING_INSTRUCTIONS + claim,
+                               "criteria": GROUNDING_LEVELS} for i, claim in enumerate(claims)}
+        async with gate:
+            answers = await ask(state, questions, token_provider=token_provider, transport=transport)
+        return [grounding_score(answers.get(f"c{i}")) for i in range(len(claims))]
+
+    results = await asyncio.gather(*(score_group(refs, claims) for refs, claims in groups.items()),
+                                   return_exceptions=True)
+    checked, unchecked, flagged, failure = 0, 0, [], None
+    for (refs, claims), scores in zip(groups.items(), results):
+        if isinstance(scores, (DecisionError, httpx.HTTPError)):
+            unchecked += len(claims)
+            failure = failure or scores
+            continue
+        if isinstance(scores, BaseException):
+            raise scores
+        checked += len(claims)
+        flagged += [{"text": claim[:300], "refs": list(refs), "score": round(score, 2),
+                     "level": GROUNDING_LEVELS[round(score)]}
+                    for claim, score in zip(claims, scores) if score < GROUNDING_THRESHOLD]
+    if unchecked and not checked:
+        return {"available": False, "code": type(failure).__name__,
+                "http_status": getattr(failure, "http_status", None)}
+    return {"available": True, "checked": checked, "supported": checked - len(flagged),
+            "flagged": sorted(flagged, key=lambda item: item["score"]), "unchecked": unchecked,
+            "requests": len(groups), "threshold": GROUNDING_THRESHOLD,
+            "seconds": round(time.monotonic() - started, 3)}

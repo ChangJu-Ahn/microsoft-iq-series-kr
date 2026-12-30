@@ -182,7 +182,7 @@ class WebTests(unittest.TestCase):
         html = self.client.get("/").text
         for pattern in (r'<option value="auto"[^>]*>자동 선택 · Decision-1.1</option>',
                         r'<option value="ontology"[^>]*>Fabric IQ 온톨로지 · 관계 조회 / 1개 소스</option>',
-                        r'<[^>]+id="route"[^>]*>', r'<[^>]+id="guard"[^>]*>', r'<section[^>]+data-kb="ontology"[^>]*>'):
+                        r'<[^>]+id="route"[^>]*>', r'<[^>]+id="grounding"[^>]*>', r'<section[^>]+data-kb="ontology"[^>]*>'):
             tag = re.search(pattern, html)
             self.assertIsNotNone(tag, pattern)
             self.assertIn("data-live-only", tag.group(0), pattern)

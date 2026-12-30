@@ -30,7 +30,7 @@ Ignite 2026에서 GA된 [Microsoft IQ](https://devblogs.microsoft.com/foundry/wh
 | 03 | [Microsoft Web IQ](labs/03-web-iq/README.md) | 제공 키로 공개 정보의 내용·출처 확인 |
 | 04 | [Work IQ](labs/04-work-iq/README.md) | 협업 요청·보충 의견과 추가 운영 질문 구분 |
 | 05 | [Foundry IQ](labs/05-foundry-iq/README.md) | 화면을 따라 KB·KS 신규 구축, 사용자 헤더로 API 근거 검증 |
-| 참고 | [Hosted Agent 웹 데모](labs/06-hostedagent/README.md) | 발표자용 Entra ID 로그인·스트리밍·Foundry IQ 실행 기록, KB 자동 선택(Microsoft-Decision-1.1)·Fabric IQ 온톨로지 KB. 참가자 실습 아님 |
+| 참고 | [Hosted Agent 웹 데모](labs/06-hostedagent/README.md) | 발표자용 Entra ID 로그인·스트리밍·Foundry IQ 실행 기록, KB 자동 선택과 답변 문장·인용 근거 대조(Microsoft-Decision-1.1), Fabric IQ 온톨로지 KB. 참가자 실습 아님 |
 
 개별 랩은 자신의 업무 질문에 답했는지, Foundry 랩은 근거를 결합해 추가로 무엇을 확인했는지 평가합니다. 검증된 호출 범위와 미검증 분석·신규 구축 범위는 각 안내에서 구분합니다.
 

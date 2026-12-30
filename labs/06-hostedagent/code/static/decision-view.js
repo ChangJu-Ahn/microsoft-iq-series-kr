@@ -21,15 +21,21 @@ export function routeSummary(route) {
     : `Decision-1.1 자동 선택 보류 → 가장 높은 후보 ${kbLabel(route.kb)} · ${detail} · 조회하지 않았습니다`;
 }
 
-export function guardSummary(guard) {
-  if (!guard.available) {
+export function groundingSummary(report) {
+  if (!report.available) {
     return {
-      className: "guard-unavailable",
-      text: `답변 표현 점검 불가(${guard.code}${guard.http_status ? ` · HTTP ${guard.http_status}` : ""}). 답변 자체는 완료됐습니다.`
+      className: "grounding-unavailable",
+      text: `근거 대조 불가(${report.code}${report.http_status ? ` · HTTP ${report.http_status}` : ""}). 답변 자체는 완료됐습니다.`,
+      items: []
     };
   }
-  const detail = `해당 확률 ${percent(guard.probability)} · ${guard.seconds}초`;
-  return guard.flagged
-    ? {className: "guard-warning", text: `⚠ 답변 표현 점검(Decision-1.1): 원인 확정 또는 출하 승인으로 읽힐 수 있는 표현이 있습니다. 근거와 함께 검토하세요 · ${detail}`}
-    : {className: "guard-ok", text: `✓ 답변 표현 점검(Decision-1.1): 원인 확정·출하 승인 표현 없음 · ${detail}`};
+  if (!report.checked) {
+    return {className: "grounding-info", text: "근거 대조(Decision-1.1): 반환 근거를 인용한 문장이 없어 대조하지 않았습니다.", items: []};
+  }
+  const tail = `${report.unchecked ? ` · 대조 실패 ${report.unchecked}개` : ""} · ${report.seconds}초`;
+  return report.flagged.length
+    ? {className: "grounding-warning",
+       text: `⚠ 근거 대조(Decision-1.1): 인용 문장 ${report.checked}개 중 ${report.flagged.length}개는 인용한 근거에서 바로 확인되지 않습니다. 아래 문장을 근거 카드와 비교하세요${tail}`,
+       items: report.flagged}
+    : {className: "grounding-ok", text: `✓ 근거 대조(Decision-1.1): 인용 문장 ${report.checked}개 모두 인용한 근거 원문과 일치${tail}`, items: []};
 }

@@ -15,12 +15,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse, StreamingResponse
 
-from decision import ROUTE_THRESHOLD, DecisionError, guard_answer, route_kb
+from decision import ROUTE_THRESHOLD, DecisionError, check_grounding, route_kb
 from retrieval import ReasoningEffort, answer_text, assess, make_request, search_endpoint
 from trace_view import debug_trace
 
 logger = logging.getLogger("iq-demo")
 DECISION_STAGE_SECONDS = 15
+GROUNDING_SECONDS = 30
 DECISION_ERRORS = (DecisionError, httpx.HTTPError, ClientAuthenticationError, TimeoutError)
 KB_LABELS = {"process": "공정", "quality": "품질", "ontology": "온톨로지"}
 
@@ -111,7 +112,7 @@ async def generate_answer(question: str, result: dict, report: dict) -> AsyncIte
 async def stream_answer(kb: str, question: str, search: str, workiq: str,
                         *, reasoning_effort: ReasoningEffort = "medium",
                         retrieve=retrieve_kb, generate=generate_answer,
-                        route=route_kb, guard=guard_answer) -> AsyncGenerator[str, None]:
+                        route=route_kb, ground=check_grounding) -> AsyncGenerator[str, None]:
     started = time.monotonic()
     route_report = None
     if kb == "auto":
@@ -158,18 +159,20 @@ async def stream_answer(kb: str, question: str, search: str, workiq: str,
         if not chunks:
             raise RuntimeError("모델 답변이 비어 있습니다.")
         generation_seconds = round(time.monotonic() - generation_started, 3)
+        yield event("status", {"stage": "grounding",
+                               "message": "Decision-1.1이 답변 문장을 인용한 근거 원문과 대조합니다."})
         try:
-            guard_report = await asyncio.wait_for(guard("".join(chunks)), DECISION_STAGE_SECONDS)
+            grounding = await asyncio.wait_for(ground("".join(chunks), result), GROUNDING_SECONDS)
         except DECISION_ERRORS as exc:
-            logger.error("guard_failed type=%s status=%s", type(exc).__name__, getattr(exc, "http_status", None))
-            guard_report = {"available": False, "code": type(exc).__name__,
-                            "http_status": getattr(exc, "http_status", None)}
-        yield event("guard", guard_report)
+            logger.error("grounding_failed type=%s status=%s", type(exc).__name__, getattr(exc, "http_status", None))
+            grounding = {"available": False, "code": type(exc).__name__,
+                         "http_status": getattr(exc, "http_status", None)}
+        yield event("grounding", grounding)
         final_result = {**result, "response": [{"content": [{"type": "text", "text": "".join(chunks)}]}]}
         final_report = assess(kb, final_result, status)
         final_report["passed"] = final_report["passed"] and all(s["cited"] for s in final_report["sources"])
         yield event("done", {
-            "kb": kb, "route": route_report, "guard": guard_report,
+            "kb": kb, "route": route_report, "grounding": grounding,
             "evidence": final_report, "delta_count": len(chunks),
             "reasoning_effort": reasoning_effort,
             "observed_reasoning_efforts": trace["observed_reasoning_efforts"],

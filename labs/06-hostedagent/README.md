@@ -61,14 +61,14 @@ Fan-out은 기록된 조회 시간 구간의 겹침을 뜻합니다. 활동 ID�
 - 선택한 Knowledge Base(KB)와 연결된 Knowledge Source(KS)의 역할을 설명으로 확인합니다.
 - 상단 연결도에서 Entra 인증·웹·Foundry Hosted Agent·Foundry IQ와 각 지식원의 데이터 역할을 확인합니다. 선택한 KB만 강조하며 실제 호출 완료를 뜻하지는 않습니다.
 - **KB 자동 선택:** 현장 사용자는 어느 시스템에 물어야 할지 모릅니다. `자동 선택`을 고르면 작은 판단 모델 Microsoft-Decision-1.1이 공정·품질·온톨로지 KB 중 하나를 고르고 선택 확률을 보여줍니다.
-- **답변 표현 점검:** 답변이 끝나면 Decision-1.1이 원인을 확정 사실로 단정하거나 출하·홀드 해제를 승인하는 표현이 있는지 확인해 경고합니다.
+- **답변 근거 대조:** 답변이 끝나면 Decision-1.1이 인용이 붙은 문장마다 **인용한 근거 원문에 그 사실이 실제로 있는지** 판정합니다. 근거에서 바로 확인되지 않는 문장은 목록으로 보여 주고 근거 카드로 연결합니다.
 - **Fabric IQ 온톨로지 직접 조회:** Foundry IQ의 Fabric Ontology 지식원으로 로트·설비·검사·NCR·처분의 관계를 사용자 권한으로 조회합니다.
 
 이 데모는 Ignite 2026에서 발표된 **Microsoft IQ**(Work IQ·Fabric IQ·Foundry IQ·Web IQ를 묶어 재사용하는 기업 컨텍스트 계층)를 직접 구성한 예입니다. 단계마다 역할에 맞는 모델을 씁니다.
 
 | 단계 | 모델 | 역할 |
 | --- | --- | --- |
-| KB 자동 선택·답변 표현 점검 | `Microsoft-Decision-1.1` (배포 `decision-1-1`) | 문장을 만들지 않고 정해진 선택지에 확률만 반환 |
+| KB 자동 선택·답변 근거 대조 | `Microsoft-Decision-1.1` (배포 `decision-1-1`) | 문장을 만들지 않고 정해진 선택지·척도에 확률만 반환 |
 | Foundry IQ 계획·검색·합성 | `gpt-6.1-sol` | KB가 지원하는 최신 모델 |
 | 최종 답변 스트리밍 | `gpt-6.2-sol` | Hosted Agent의 답변 작성 |
 
@@ -90,7 +90,7 @@ Fan-out은 기록된 조회 시간 구간의 겹침을 뜻합니다. 활동 ID�
                        │   └─ 온톨로지: Fabric IQ Ontology
                        ├─ activity·references 파싱 → 디버그 trace
                        ├─ KB 답변에 근거한 모델 생성 → 실제 텍스트 delta
-                       └─ Decision-1.1 → 답변 표현 점검
+                       └─ Decision-1.1 → 답변 문장 ↔ 인용 근거 원문 대조
 ```
 
 1. 웹에서 로그인한 사용자의 Search·Work IQ 위임 토큰을 취득합니다.
@@ -99,7 +99,7 @@ Fan-out은 기록된 조회 시간 구간의 겹침을 뜻합니다. 활동 ID�
 4. 같은 응답에서 소스별 근거 상태와 디버그 정보를 파싱합니다. 이를 위해 추가 모델/검색을 호출하지 않습니다.
 5. **리얼 데모에서는** 별도 모델 호출이 KB 답변의 사실·인용을 바탕으로 최종 답변을 **실제 토큰 스트리밍**합니다. 완성된 답변을 잘라 보내는 방식이 아닙니다. 클릭스루 `/demo`는 이 경로를 호출하지 않고 공개 정적 기록만 재생합니다.
 
-이벤트는 `status → (route) → evidence → trace → status → delta* → guard → done` 순서로 전달됩니다. `route`는 자동 선택일 때만 옵니다. 자동 선택 확률이 80% 미만이거나 Decision 호출이 실패하면 조회 없이 `error`(`route_uncertain`/`route_failed`)로 끝납니다. 답변 점검이 실패하면 `guard`에 `available: false`를 보내고 답변은 정상 완료합니다. 오류는 `error`로 종결하며, 완료 이벤트 없이 끊긴 응답은 미완료로 표시합니다. KB 합성 외에 최종 모델 호출 비용이 추가됩니다.
+이벤트는 `status → (route) → evidence → trace → status → delta* → status → grounding → done` 순서로 전달됩니다. `route`는 자동 선택일 때만 옵니다. 자동 선택 확률이 80% 미만이거나 Decision 호출이 실패하면 조회 없이 `error`(`route_uncertain`/`route_failed`)로 끝납니다. 근거 대조가 모두 실패하면 `grounding`에 `available: false`를 보내고 답변은 정상 완료합니다. 오류는 `error`로 종결하며, 완료 이벤트 없이 끊긴 응답은 미완료로 표시합니다. KB 합성 외에 최종 모델 호출 비용이 추가됩니다.
 
 ## 3. 폴더와 소스코드
 
@@ -117,7 +117,7 @@ Fan-out은 기록된 조회 시간 구간의 겹침을 뜻합니다. 활동 ID�
     ├── setup_identity.py      # 전용 웹 앱 등록
     ├── deploy.py              # Foundry Hosted Agent 배포
     ├── deploy_web.py          # Container Apps 웹 배포
-    ├── evaluate.py            # 모든 노트북 질문 회귀(+ 자동 선택·답변 점검)
+    ├── evaluate.py            # 모든 노트북 질문 회귀(+ 자동 선택·근거 대조)
     ├── ontology_kb.py         # Fabric IQ 온톨로지 KS·KB 생성(이미 있으면 비교만)
     ├── requirements.txt       # 개발·배포·검증 의존성
     ├── requirements-web.txt   # 웹 이미지 전용 의존성
@@ -146,13 +146,13 @@ GitHub 업로드 전 저장소 루트에서 `git add --dry-run labs/06-hostedage
 | [web.py](code/web.py) | 로그인, 세션 만료·CSRF·동시 요청 제한, Managed Identity, SSE 중계 |
 | [agent/main.py](code/agent/main.py) | Invocations 입력, KB 호출, 상태·trace·모델 delta 전송 |
 | [agent/retrieval.py](code/agent/retrieval.py) | 공정 3·품질 4·온톨로지 1개 KS 요청, Low/Medium, 소스 근거·인용 판정 |
-| [agent/decision.py](code/agent/decision.py) | Decision-1.1 호출, KB 자동 선택(80%)·답변 표현 점검(50%) |
+| [agent/decision.py](code/agent/decision.py) | Decision-1.1 호출, KB 자동 선택(80%)·답변 문장과 인용 근거 대조(척도 2.0 미만 경고) |
 | [agent/trace_view.py](code/agent/trace_view.py) | 05 파서 재사용, trace 집계·비밀값 마스킹·실제 본문 필드 추출 |
 | [catalog.py](code/catalog.py) | KB의 실제 연결 목록을 따라 KS 설명 조회, 반환 필드 제한 |
 | [static/app.js](code/static/app.js), [static/trace.js](code/static/trace.js), [static/comparison.js](code/static/comparison.js) | 질문·KB 설명 사이드바·토글·디버그·동일 질문 비교 UI |
 | [static/markdown.js](code/static/markdown.js), [scripts/vendor-markdown.mjs](code/scripts/vendor-markdown.mjs) | 안전한 Markdown 렌더링과 오프라인 브라우저 라이브러리 생성 |
 | [static/references.js](code/static/references.js) | 출처 이름·실제 reference 연결·인용 근거 카드·안전한 원문 링크 |
-| [static/decision-view.js](code/static/decision-view.js) | 자동 선택 결과·답변 점검 배지 문구 |
+| [static/decision-view.js](code/static/decision-view.js) | 자동 선택 결과·근거 대조 요약 문구 |
 | [static/question-picker.js](code/static/question-picker.js) | 모든 05 실습 질문의 팝업 목록, Knowledge Base 연결, 직접 입력 구분 |
 | [static/scenario.html](code/static/scenario.html), [static/scenario-render.js](code/static/scenario-render.js), [scenario.py](code/scenario.py) | 00 README 기반 공개 시나리오 페이지, 목차·도식·원본 링크 |
 | [questions.py](code/questions.py) | 원본 노트북을 실행하지 않고 AST로 질문 추출 |
@@ -244,15 +244,34 @@ GitHub 업로드 전 저장소 루트에서 `git add --dry-run labs/06-hostedage
 
 디버그에는 로그인 사용자가 접근 가능한 내부 문서·메일 발췌가 포함될 수 있습니다. 화면 공유 대상을 확인하세요.
 
-### KB 자동 선택·답변 표현 점검·온톨로지 KB
+### KB 자동 선택·답변 근거 대조·온톨로지 KB
 
 리얼 데모에만 있는 기능입니다. 클릭스루 `/demo`에는 기록이 없어 표시하지 않습니다.
 
 - **자동 선택 · Decision-1.1:** KB 목록 맨 위에서 고릅니다. 질문을 실행하면 Decision-1.1이 공정·품질·온톨로지 중 하나를 고르고 `Decision-1.1 자동 선택 → 품질 이슈 · 후속 조치 · 선택 확률 99.99%`처럼 표시합니다. 연결도와 오른쪽 패널도 고른 KB로 바뀝니다. 선택 확률이 **80% 미만**이면 조회하지 않고 직접 선택하라고 안내합니다. 품질 KB로 갈 수 있으므로 로그인 때 이미 동의한 Work IQ 위임 토큰도 Agent에 전달합니다. 실제 조회에는 품질 KB로 갈 때만 사용하고, Decision에는 사용자 토큰을 보내지 않습니다.
-- **답변 표현 점검:** 모든 답변이 끝나면 Decision-1.1이 "원인을 확정 사실로 단정하거나 출하·홀드 해제를 승인하는 표현"이 있는지 확률로 판정합니다. 50% 이상이면 경고 배지를 표시합니다. 답변은 이미 스트리밍됐으므로 막거나 고치지 않습니다. **근거와 대조하는 검증이 아니라 표현 점검**입니다. 점검 호출이 실패하면 "점검 불가"로 표시하고 답변은 그대로 완료합니다.
+- **답변 근거 대조 · Decision-1.1:** 최종 답변 모델은 근거 원문이 아니라 KB가 합성한 답변을 받아 다시 씁니다. 그래서 KB 합성과 최종 작성 어느 단계에서든 근거에 없는 내용이 섞일 수 있습니다. 답변이 끝나면 `[ref_id:…]`가 붙은 문장(표는 행 단위)을 그 인용이 가리키는 **근거 원문**과 대조합니다.
+  - 같은 근거를 인용한 문장은 한 요청으로 묶습니다(`state` = 근거 원문, 질문 = 문장별 `score`). 답변 하나에 약 1~2초, 요청 1~12회였습니다.
+  - 척도는 `근거와 다른 값·상태가 있음`(0) · `핵심 사실이 근거에 없음`(1) · `일부만 근거에 있음`(2) · `대부분 근거에 있음`(3) · `모두 근거에 있음`(4)입니다. 가중 평균 점수가 **2.0 미만**이면 "인용한 근거에서 바로 확인되지 않습니다"로 표시하고, 문장과 근거 배지를 나열합니다. 답변을 막거나 고치지 않습니다.
+  - 근거 원문(메일·Fabric 결과 포함)은 Agent 자격 증명으로 같은 Foundry 리소스의 Decision 배포에 전달됩니다. 사용자 토큰은 보내지 않습니다. 근거 하나당 최대 6,000자만 보냅니다.
+  - 대조 호출이 일부만 실패하면 "대조 실패 n개"로, 모두 실패하면 "근거 대조 불가"로 표시하고 답변은 그대로 완료합니다.
+- **근거 대조의 측정 결과(2026-12-30):** 실제 답변 7개(공정 2·품질 3·온톨로지 2)의 인용 문장 58개와, 같은 문장을 일부러 틀리게 바꾼 169개로 질문 형식과 기준을 골랐습니다. 같은 입력을 다시 실행해도 결과가 같았습니다.
+
+  | 바꾼 방식 | 경고로 잡은 수 |
+  | --- | --- |
+  | 숫자 변경(예: 37.4 → 66.58) | 15/17 |
+  | ID 변경(예: NCR-2026-0009 → NCR-2026-0097) | 25/25 |
+  | 날짜 변경 | 3/3 |
+  | 상태 뒤집기(예: 승인 → 반려, Fail → Pass) | 15/24 |
+  | "원인 확정·출하 승인" 문장 덧붙이기 | 57/58 |
+  | 다른 근거와 짝짓기(엉뚱한 출처 인용) | 40/42 |
+  | **합계** | **155/169 (92%)** |
+  | 바꾸지 않은 원래 문장 | 58개 중 4개 경고 |
+
+  원래 문장의 경고 4개를 근거 원문과 직접 대조했습니다. 1개는 Fabric 오류 메시지를 인용하며 다른 내용을 말한 **실제 출처 오류**, 2개는 근거에 없는 해석("이번 5건과 무관" 등), 1개는 의역("리트라이가 많아 보였다" → "카드 재시도가 늘었다")을 못 알아본 오탐이었습니다. 처음 시험한 예/아니오(`noul`) 방식은 탐지율은 비슷했지만 원래 문장 21%에 경고를 내 채택하지 않았습니다.
+- **한계:** 인용이 없는 문장은 대조하지 않습니다. 근거와 대조할 뿐 근거 자체가 맞는지는 판단하지 않습니다. 상태 뒤집기는 15/24로 놓칠 수 있습니다. 측정 표본이 작으므로 정확도 보장값이 아닙니다. Foundry 기본 평가기(Groundedness 등)의 판정 모델로는 Microsoft-Decision-1만 지원되고 1.1은 지원되지 않아, 이 데모는 Decision-1.1에 직접 척도 질문을 보냅니다. 근거: [Microsoft-Decision-1.1 사용](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision) · [판정 모델로 평가하기](https://learn.microsoft.com/azure/foundry/observability/how-to/decision-model-judge)
 - **Fabric IQ 온톨로지 · 관계 조회:** Fabric의 `Factory_Ontology_NewExperience` 온톨로지를 Foundry IQ의 Fabric Ontology 지식원으로 직접 조회합니다. 질문 팝업에 예시 2개가 있습니다(노트북 질문이 아닌 데모용 추가 질문). 로트·설비·검사·NCR·처분의 관계를 묻는 질문에 맞고, 원인 분석은 품질 KB를 사용합니다. Medium 조회는 약 60~90초 걸립니다. Search 서비스가 Fabric 온톨로지를 호출할 때 내부 제한이 100초이므로, "LOT0004와 연결된 설비·검사·처분 관계"처럼 넓은 관계 질문은 HTTP 502(timeout)로 실패할 수 있습니다. 식별자를 좁혀 묻는 것이 좋습니다.
 
-임계값 80%·50%는 정답률을 보장하는 값이 아니라 데모의 운영 기준입니다. 사전 실측에서 노트북 7문항과 온톨로지 2문항은 모두 맞는 KB로 99.9% 이상 선택됐고, "LOT0004에 무슨 일이 있었어?"처럼 모호한 질문은 공정 88%였습니다. 라벨된 데이터로 측정한 정확도가 아니므로 정확도 수치를 주장하지 않습니다.
+자동 선택 임계값 80%는 정답률을 보장하는 값이 아니라 데모의 운영 기준입니다. 사전 실측에서 노트북 7문항과 온톨로지 2문항은 모두 맞는 KB로 99.9% 이상 선택됐고, "LOT0004에 무슨 일이 있었어?"처럼 모호한 질문은 공정 88%였습니다. 라벨된 데이터로 측정한 정확도가 아니므로 정확도 수치를 주장하지 않습니다.
 
 ### 오른쪽 Knowledge Base 패널
 
@@ -314,7 +333,7 @@ chmod 600 .env
 | `FOUNDRY_PROJECT_ENDPOINT` | 기존 Foundry 프로젝트 |
 | `HOSTED_AGENT_NAME`, `HOSTED_AGENT_ENDPOINT` | 배포/호출할 Hosted Agent |
 | `AZURE_AI_MODEL_DEPLOYMENT_NAME` | Agent의 최종 스트리밍 모델 |
-| `DECISION_DEPLOYMENT_NAME` | KB 자동 선택·답변 점검에 쓰는 Microsoft-Decision-1.1 배포 이름 |
+| `DECISION_DEPLOYMENT_NAME` | KB 자동 선택·답변 근거 대조에 쓰는 Microsoft-Decision-1.1 배포 이름 |
 | `AZURE_SUBSCRIPTION_ID` | 로컬 CLI 및 배포 구독. Container Apps에서는 Managed Identity를 우선 사용 |
 | `WEB_ORIGIN` | 로컬 `http://localhost:8000`, 클라우드는 배포된 HTTPS origin |
 | `OTEL_SDK_DISABLED` | 검증 구성은 `true`, 요청/토큰 tracing 수집 비활성화 |
@@ -410,6 +429,12 @@ foundation what-if/배포 → ACR 원격 빌드 → 웹 what-if/배포 → **새
 - Web IQ 근거 미리보기를 출처당 200자로 제한하고 `/demo` 기록의 Web IQ 13건도 200자로 줄였습니다.
 - Fabric Data Agent `factory_dataagent`의 소스를 구버전 `Factory_Ontology`(2027-03-31 지원 종료)에서 `Factory_Ontology_NewExperience`로 바꾸고 `Support group by in GQL.` 지침을 추가해 게시했습니다. 02 기본 질문 1은 14건(대기 7·반려 7)으로 기존 기록과 같았고, 설비 센서 시계열 질문도 응답했습니다. 품질 KB를 통한 NCR-2026-0009·LOT0004 조회에서 Fabric 근거가 반환됐습니다.
 
+2026-12-30 **답변 근거 대조 교체 기록**입니다. "답변 표현 점검"(원인 확정·출하 승인 표현만 확인)을 Decision-1.1 **답변 문장↔인용 근거 원문 대조**로 바꿨습니다. Hosted Agent v11과 웹 `ca-iq-demo-web--0000022`를 배포했습니다. 한 답변의 문장을 묶어 보내도 한도에 걸리지 않도록 `decision-1-1` 배포 용량을 50에서 500으로 올렸습니다(사용량 과금, 할당 4,500).
+
+- `evaluate.py --auto-route`(9문항, v10): 라우팅 9/9 정답, 근거 대조 9/9 실행, 인용 문장 80개 중 2개 경고(모두 "일부만 근거에 있음"), 대조 시간 0.2~1.0초. 근거 검사는 8/9 통과했고, 미통과 1건은 공정 질문 3에서 플래너가 매뉴얼 KS를 조회하지 않은 경우로 근거 대조와 무관합니다.
+- 브라우저(워크숍 계정): 품질 질문 6은 "✓ 근거 대조(Decision-1.1): 인용 문장 19개 모두 인용한 근거 원문과 일치 · 0.806초", 품질 질문 7은 "인용 문장 14개 중 2개는 인용한 근거에서 바로 확인되지 않습니다"와 두 문장·근거 배지를 표시했고, 배지를 누르면 해당 근거 카드가 열렸습니다. 이후 목록 번호 제거·배지 모양을 고친 v11에서 질문 7·8을 다시 실행해 근거 대조가 정상 동작함을 확인했습니다(인용 문장 16개 모두 일치).
+- 질문 형식·기준의 측정 근거는 [KB 자동 선택·답변 근거 대조·온톨로지 KB](#kb-자동-선택답변-근거-대조온톨로지-kb)에 있습니다. 위 2026-12-24 기록의 "답변 점검"은 교체 전 기능입니다.
+
 **이미 등록한 동일 URL·동일 Entra 앱의 소스만 재배포**하는 경우에는 다음 명령으로 기존 앱 등록을 건드리지 않을 수 있습니다. 이 옵션은 Graph 조회·변경을 하지 않으며, 신규 URL/앱 최초 배포에는 사용하지 않습니다. 실행 후 실제 브라우저 로그인을 확인합니다.
 
 ```bash
@@ -463,13 +488,13 @@ npm test
 ../.venv/bin/python evaluate.py
 # 현재 노트북 질문 7개 × Low/Medium: Hosted Agent 호출 14회
 ../.venv/bin/python evaluate.py --efforts low medium --output ../logs/reasoning-comparison.json
-# 노트북 7개 + 온톨로지 2개를 모두 auto로 보내 자동 선택·답변 점검까지 검사: 9회
+# 노트북 7개 + 온톨로지 2개를 모두 auto로 보내 자동 선택·근거 대조까지 검사: 9회
 ../.venv/bin/python evaluate.py --auto-route --output ../logs/evaluation-auto.json
 # 한 문항만 빠르게 확인(0부터, 3 = NCR-2026-0009 품질 질문)
 ../.venv/bin/python evaluate.py --auto-route --only 3 --output ../logs/canary.json
 ```
 
-`--auto-route`는 각 행에 `expected_kb`·`route`·`routed_kb_matches`·`guard`·`evidence_passed`를 따로 기록하고, 마지막에 `summary`(전체·근거 통과·라우팅 정답·점검 경고·점검 불가 수)를 남깁니다. 종료 코드는 한 행이라도 실패하면 1이므로, 부분 확인 때문인지 라우팅·점검 때문인지는 필드로 판단합니다. 모든 Agent 호출은 Foundry 포털의 **Agents → iq-workshop-demo → Traces**와 프로젝트에 연결된 Application Insights에서 서버 측 trace로 확인할 수 있습니다.
+`--auto-route`는 각 행에 `expected_kb`·`route`·`routed_kb_matches`·`grounding`·`evidence_passed`를 따로 기록하고, 마지막에 `summary`(전체·근거 통과·라우팅 정답·대조한 문장·대조 경고 문장·대조 불가 수)를 남깁니다. 대조 경고 문장은 검토 대상이며 실패로 세지 않습니다. 대조 자체가 불가하면 실패입니다. 종료 코드는 한 행이라도 실패하면 1이므로, 부분 확인 때문인지 라우팅·대조 때문인지는 필드로 판단합니다. 모든 Agent 호출은 Foundry 포털의 **Agents → iq-workshop-demo → Traces**와 프로젝트에 연결된 Application Insights에서 서버 측 trace로 확인할 수 있습니다.
 
 명령은 앞 절과 같이 **`code/`에서** 실행합니다. 이는 **유료 실환경 호출**이며 CLI 사용자 위임 토큰을 사용합니다. 브라우저 로그인 테스트를 대신하지 않습니다. 추가 공정·품질 질문도 자동 포함하므로 먼저 원문과 필요한 도구 구성을 검토하세요. 출력 상대 경로는 실행 위치와 무관하게 `code/` 기준이며, 기본 출력은 `../logs/evaluation.json`입니다. 재실행하면 지정한 로그 파일을 갱신하므로 이전 결과를 보존하려면 새 파일명을 지정하세요.
 
@@ -531,7 +556,7 @@ az acr delete --subscription "$SUBSCRIPTION" -g "$GROUP" -n acriqdemo8ed5b21b --
 
 2026-10-01에 매뉴얼 KS를 공정 KB로 옮겼으며, 이름 `ks-quality-manuals-v2`는 그대로 유지했습니다. 이름에 `quality`가 있어도 현재 소속은 공정 KB입니다. [기존 KB 정의](../05-foundry-iq/helper/code/knowledge_bases_v2.py)와 [기존 검증 이력](../05-foundry-iq/helper/code/v2_validation.json)은 유지합니다.
 
-**모델 구성(2026-12-24 기준):** 세 KB의 계획·답변 합성 모델은 `gpt-6.1-sol`, Hosted Agent의 최종 답변 모델은 `gpt-6.2-sol`, KB 자동 선택·답변 점검은 `Microsoft-Decision-1.1`(`decision-1-1`)입니다(모두 `foundry-changju-kr-v2` 배포).
+**모델 구성(2026-12-24 기준):** 세 KB의 계획·답변 합성 모델은 `gpt-6.1-sol`, Hosted Agent의 최종 답변 모델은 `gpt-6.2-sol`, KB 자동 선택·답변 근거 대조는 `Microsoft-Decision-1.1`(`decision-1-1`, 2026-12-30 용량 500 = 분당 요청 500·토큰 50만)입니다(모두 `foundry-changju-kr-v2` 배포).
 
 - KB 모델로 지정할 수 있는 목록은 Search API 버전마다 다릅니다. `2026-11-01-preview`에서는 `gpt-6.1-sol`까지 허용되고 `gpt-6.2-sol`은 거부됩니다. 그래서 KB 모델 변경과 데모의 조회 호출 모두 이 API 버전을 사용합니다(2026-12-30에 세 KB 조회 확인).
 - 매뉴얼 KS의 수집용 이미지 설명 모델은 생성 후 바꿀 수 없어 `gpt-5.2`로 유지합니다. 따라서 `gpt-5.2` 배포는 삭제하지 마세요.

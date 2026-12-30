@@ -12,8 +12,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "05-foundry-iq/helper/code"))
 
 
-async def passing_guard(answer):
-    return {"available": True, "flagged": False, "probability": 0.01, "seconds": 0.1, "threshold": 0.5}
+async def passing_ground(answer, result):
+    return {"available": True, "checked": 1, "supported": 1, "flagged": [], "unchecked": 0,
+            "requests": 1, "seconds": 0.1, "threshold": 2.0}
 
 
 def events(chunks):
@@ -39,6 +40,39 @@ def choice(kb, probability):
     return {"answers": {"kb": {"type": "choice", "choice": kb, "confidence": probability,
                                "probabilities": {name: probability if name == kb else rest
                                                  for name in ("process", "quality", "ontology")}}}}
+
+
+ANSWER = ("LOT0004는 Hold 상태입니다.[ref_id:0] 처분은 선별입니다.[ref_id:0]\n\n"
+          "| 출처 | 내용 |\n|---|---|\n| **Fabric** | NCR-2026-0009 상태 접수 [ref_id:1][ref_id:0] |\n"
+          "요약 문장은 인용이 없습니다.\n알 수 없는 인용입니다.[ref_id:9]")
+RESULT = {"activity": [{"id": 1, "knowledgeSourceName": "ks-process-mes-v2"},
+                       {"id": 2, "knowledgeSourceName": "ks-quality-fabric-v2"}],
+          "references": [{"id": "0", "activitySource": 1, "sourceData": {"content": "LOT0004 Hold, 처분 선별"}},
+                         {"id": "1", "activitySource": 2, "sourceData": {"fabricAnswer": "NCR-2026-0009 접수"}}]}
+
+
+def grounding_transport(score_for, fail_when=None):
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        body = json.loads(request.content)
+        if fail_when and fail_when(body):
+            return httpx.Response(429, json={}, headers={"retry-after": "0"})
+        answers = {}
+        for name, question in body["questions"].items():
+            claim = question["instructions"].split("답변 문장: ", 1)[1]
+            value = score_for(claim)
+            answers[name] = {"type": "score", "score": value} if value is not None else {"type": "score"}
+        return httpx.Response(200, json={"answers": answers})
+    return httpx.MockTransport(handler), calls
+
+
+def check(answer, transport, result=RESULT):
+    from decision import check_grounding
+    with patch.dict(os.environ, {"FOUNDRY_PROJECT_ENDPOINT": "https://a.services.ai.azure.com/api/projects/p",
+                                 "DECISION_DEPLOYMENT_NAME": "decision-1-1"}):
+        return asyncio.run(check_grounding(answer, result, token_provider=token, transport=transport))
 
 
 class AgentTests(unittest.TestCase):
@@ -71,7 +105,7 @@ class AgentTests(unittest.TestCase):
             with patch("main.time.monotonic", side_effect=lambda: now[0]):
                 return [chunk async for chunk in stream_answer(
                     "process", "q", "s", "", reasoning_effort="low", retrieve=retrieve, generate=generate,
-                    guard=passing_guard)]
+                    ground=passing_ground)]
 
         chunks = asyncio.run(run())
         data = json.loads(chunks[-1].splitlines()[1][6:])
@@ -120,7 +154,7 @@ class AgentTests(unittest.TestCase):
 
         async def run():
             return [chunk async for chunk in stream_answer(
-                "process", "질문", "s", "", retrieve=retrieve, generate=generate, guard=passing_guard)]
+                "process", "질문", "s", "", retrieve=retrieve, generate=generate, ground=passing_ground)]
 
         chunks = asyncio.run(run())
         self.assertIn("event: status", chunks[0])
@@ -161,15 +195,15 @@ class AgentTests(unittest.TestCase):
 
         async def run():
             return [c async for c in stream_answer("auto", "질문", "s", "w", retrieve=retrieve,
-                                                    generate=generate, route=route, guard=passing_guard)]
+                                                    generate=generate, route=route, ground=passing_ground)]
 
         names = [name for name, _ in events(asyncio.run(run()))]
         self.assertEqual(["quality"], received)
-        self.assertEqual(["status", "route", "status", "evidence", "trace", "status", "delta", "guard", "done"], names)
+        self.assertEqual(["status", "route", "status", "evidence", "trace", "status", "delta", "status", "grounding", "done"], names)
         done = events(asyncio.run(run()))[-1][1]
         self.assertEqual("quality", done["kb"])
         self.assertEqual("quality", done["route"]["kb"])
-        self.assertFalse(done["guard"]["flagged"])
+        self.assertEqual([], done["grounding"]["flagged"])
 
     def test_low_confidence_route_stops_before_retrieval(self):
         from main import stream_answer
@@ -218,30 +252,34 @@ class AgentTests(unittest.TestCase):
 
         self.assertEqual("route_failed", events(asyncio.run(run()))[-1][1]["code"])
 
-    def test_guard_flag_is_reported_without_blocking_answer(self):
+    def test_grounding_report_is_sent_before_done_without_blocking_answer(self):
         from main import stream_answer
+        retrieved = {"response": [{"content": [{"type": "text", "text": "근거 [ref_id:0]"}]}],
+                     "references": [{"id": "0", "sourceData": {"content": "원문"}}]}
+        flagged = [{"text": "원인 확정", "refs": ["0"], "score": 0.4, "level": "근거와 다른 값·상태가 있음"}]
 
         async def retrieve(*args, **kwargs):
-            return {"response": [{"content": [{"type": "text", "text": "근거 [ref_id:0]"}]}]}, 200
+            return retrieved, 200
 
         async def generate(*args):
-            yield "원인 확정"
+            yield "원인 확정 [ref_id:0]"
 
-        async def guard(answer):
-            self.assertEqual("원인 확정", answer)
-            return {"available": True, "flagged": True, "probability": 0.99, "seconds": 0.8, "threshold": 0.5}
+        async def ground(answer, result):
+            self.assertEqual("원인 확정 [ref_id:0]", answer)
+            self.assertIs(retrieved, result)
+            return {"available": True, "checked": 1, "supported": 0, "flagged": flagged, "unchecked": 0,
+                    "requests": 1, "seconds": 0.5, "threshold": 2.0}
 
         async def run():
             return [c async for c in stream_answer("process", "질문", "s", "", retrieve=retrieve,
-                                                    generate=generate, guard=guard)]
+                                                    generate=generate, ground=ground)]
 
         result = events(asyncio.run(run()))
-        self.assertIn(("delta", {"text": "원인 확정"}), result)
-        self.assertEqual("done", result[-1][0])
-        self.assertTrue(result[-1][1]["guard"]["flagged"])
+        self.assertEqual(["grounding", "done"], [name for name, _ in result[-2:]])
+        self.assertEqual(flagged, result[-1][1]["grounding"]["flagged"])
         self.assertIsNone(result[-1][1]["route"])
 
-    def test_guard_failure_keeps_answer_done(self):
+    def test_grounding_failure_keeps_answer_done(self):
         from decision import DecisionError
         from main import stream_answer
 
@@ -251,16 +289,16 @@ class AgentTests(unittest.TestCase):
         async def generate(*args):
             yield "답변"
 
-        async def guard(answer):
+        async def ground(answer, result):
             raise DecisionError("detail", 429)
 
         async def run():
             return [c async for c in stream_answer("process", "질문", "s", "", retrieve=retrieve,
-                                                    generate=generate, guard=guard)]
+                                                    generate=generate, ground=ground)]
 
         result = events(asyncio.run(run()))
-        guard_event = next(data for name, data in result if name == "guard")
-        self.assertEqual({"available": False, "code": "DecisionError", "http_status": 429}, guard_event)
+        report = next(data for name, data in result if name == "grounding")
+        self.assertEqual({"available": False, "code": "DecisionError", "http_status": 429}, report)
         self.assertEqual("done", result[-1][0])
 
     def test_auto_requires_both_delegated_headers(self):
@@ -316,19 +354,12 @@ class AgentTests(unittest.TestCase):
                 with self.assertRaises(DecisionError, msg=answers):
                     asyncio.run(route_kb("질문", token_provider=token, transport=transport))
 
-    def test_guard_rejects_wrongly_shaped_answer(self):
-        from decision import DecisionError, guard_answer
-        transport, _ = decision_transport((200, {"answers": {"claim": "yes"}}, {}))
-        with patch.dict(os.environ, {"FOUNDRY_PROJECT_ENDPOINT": "https://a.services.ai.azure.com/api/projects/p"}):
-            with self.assertRaises(DecisionError):
-                asyncio.run(guard_answer("답변", token_provider=token, transport=transport))
-
     def test_ask_rejects_non_json_body(self):
-        from decision import DecisionError, guard_answer
+        from decision import DecisionError, route_kb
         transport = httpx.MockTransport(lambda request: httpx.Response(200, text="<html>"))
         with patch.dict(os.environ, {"FOUNDRY_PROJECT_ENDPOINT": "https://a.services.ai.azure.com/api/projects/p"}):
             with self.assertRaises(DecisionError):
-                asyncio.run(guard_answer("답변", token_provider=token, transport=transport))
+                asyncio.run(route_kb("질문", token_provider=token, transport=transport))
 
     def test_ask_retries_once_on_429_then_succeeds(self):
         from decision import route_kb
@@ -347,7 +378,6 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(2, len(calls))
 
     def test_thresholds_are_inclusive(self):
-        from decision import guard_answer
         from main import stream_answer
         retrieved = []
 
@@ -365,14 +395,68 @@ class AgentTests(unittest.TestCase):
 
             async def run():
                 return [c async for c in stream_answer("auto", "q", "s", "w", retrieve=retrieve,
-                                                        generate=generate, route=route, guard=passing_guard)]
+                                                        generate=generate, route=route, ground=passing_ground)]
             self.assertEqual(expected, events(asyncio.run(run()))[-1][0])
-        for probability, flagged in ((0.5, True), (0.4999, False)):
-            transport, _ = decision_transport((200, {"answers": {"claim": {"type": "noul", "noul": probability}}}, {}))
-            with patch.dict(os.environ, {"FOUNDRY_PROJECT_ENDPOINT": "https://a.services.ai.azure.com/api/projects/p"}):
-                report = asyncio.run(guard_answer("답변", token_provider=token, transport=transport))
-            self.assertEqual(flagged, report["flagged"])
-            self.assertTrue(report["available"])
+        for score, flagged in ((2.0, []), (1.99, [1.99])):
+            transport, _ = grounding_transport(lambda claim, score=score: score)
+            report = check("LOT0004는 Hold 상태입니다.[ref_id:0]", transport)
+            self.assertEqual(flagged, [item["score"] for item in report["flagged"]])
+
+    def test_claims_are_cited_sentences_and_table_rows(self):
+        from decision import split_claims
+        self.assertEqual([("LOT0004는 Hold 상태입니다.", ["0"]), ("처분은 선별입니다.", ["0"]),
+                          ("Fabric / NCR-2026-0009 상태 접수", ["0", "1"]), ("알 수 없는 인용입니다.", ["9"])],
+                         split_claims(ANSWER))
+        self.assertEqual([("번호 목록 문장입니다.", ["0"]), ("글머리 목록 문장입니다.", ["1"])],
+                         split_claims("3. 번호 목록 문장입니다.[ref_id:0]\n- 글머리 목록 문장입니다.[ref_id:1]"))
+
+    def test_grounding_asks_once_per_cited_evidence_set(self):
+        from decision import GROUNDING_LEVELS
+        transport, calls = grounding_transport(lambda claim: 1.2 if claim.startswith("처분") else 3.8)
+        report = check(ANSWER, transport)
+        self.assertEqual(2, len(calls))
+        bodies = sorted((json.loads(call.content) for call in calls), key=lambda body: len(body["questions"]))
+        self.assertEqual("decision-1-1", bodies[0]["model"])
+        self.assertEqual([{"ref_id": "0", "출처": "MES", "내용": "LOT0004 Hold, 처분 선별"},
+                          {"ref_id": "1", "출처": "Fabric 운영 데이터", "내용": "NCR-2026-0009 접수"}],
+                         json.loads(bodies[0]["state"])["근거"])
+        question = bodies[1]["questions"]["c1"]
+        self.assertEqual(("score", GROUNDING_LEVELS), (question["type"], question["criteria"]))
+        self.assertTrue(question["instructions"].endswith("답변 문장: 처분은 선별입니다."))
+        self.assertEqual({"available": True, "checked": 3, "supported": 2, "unchecked": 0, "requests": 2,
+                          "threshold": 2.0}, {key: report[key] for key in
+                                              ("available", "checked", "supported", "unchecked", "requests", "threshold")})
+        self.assertEqual([{"text": "처분은 선별입니다.", "refs": ["0"], "score": 1.2,
+                           "level": "핵심 사실이 근거에 없음"}], report["flagged"])
+
+    def test_grounding_caps_each_evidence_body(self):
+        from decision import EVIDENCE_CHARS
+        long_result = {**RESULT, "references": [{"id": "0", "activitySource": 1,
+                                                 "sourceData": {"content": "가" * (EVIDENCE_CHARS + 500)}}]}
+        transport, calls = grounding_transport(lambda claim: 4.0)
+        check("근거 문장입니다.[ref_id:0]", transport, long_result)
+        self.assertEqual(EVIDENCE_CHARS, len(json.loads(json.loads(calls[0].content)["state"])["근거"][0]["내용"]))
+
+    def test_failed_or_malformed_group_is_unchecked_not_supported(self):
+        transport, _ = grounding_transport(lambda claim: 4.0, fail_when=lambda body: "Fabric" in body["state"])
+        report = check(ANSWER, transport)
+        self.assertEqual((True, 2, 1, []), (report["available"], report["checked"], report["unchecked"], report["flagged"]))
+        transport, _ = grounding_transport(lambda claim: None if claim.startswith("처분") else 4.0)
+        report = check(ANSWER, transport)
+        self.assertEqual((1, 2), (report["checked"], report["unchecked"]))
+        transport, _ = grounding_transport(lambda claim: 7.0)
+        self.assertFalse(check(ANSWER, transport)["available"])
+
+    def test_grounding_unavailable_when_every_group_fails(self):
+        transport, _ = grounding_transport(lambda claim: 4.0, fail_when=lambda body: True)
+        report = check(ANSWER, transport)
+        self.assertEqual({"available": False, "code": "DecisionError", "http_status": 429},
+                         {key: report[key] for key in ("available", "code", "http_status")})
+
+    def test_answer_without_known_citations_needs_no_request(self):
+        transport, calls = grounding_transport(lambda claim: 4.0)
+        report = check("인용 없는 답변입니다.\n모르는 인용입니다.[ref_id:9]", transport)
+        self.assertEqual((True, 0, 0), (report["available"], report["checked"], len(calls)))
 
 
 if __name__ == "__main__":

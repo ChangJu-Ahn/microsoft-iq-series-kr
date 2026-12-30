@@ -5,7 +5,7 @@ import {renderMarkdown} from "./markdown.js";
 import {indexReferences, renderReferences, sourceInfo} from "./references.js";
 import {questionChoices, questionFromSelection, matchingQuestion} from "./question-picker.js";
 import {loadDemo, recordingFor, replay} from "./demo.js";
-import {routeAccepted, routeSummary, guardSummary} from "./decision-view.js";
+import {routeAccepted, routeSummary, groundingSummary} from "./decision-view.js";
 
 const $ = id => document.getElementById(id);
 const isDemo = location.pathname.replace(/\/$/, "") === "/demo";
@@ -95,7 +95,32 @@ function evidence(report) {
 function hideDecisionResults() {
   if (isDemo) return;
   $("route").hidden = true;
-  $("guard").hidden = true;
+  $("grounding").hidden = true;
+}
+
+function renderGrounding(report, references) {
+  const view = groundingSummary(report);
+  const box = $("grounding");
+  box.className = `grounding ${view.className}`;
+  box.replaceChildren(node("p", view.text));
+  if (view.items.length) {
+    const list = node("ul");
+    for (const item of view.items) {
+      const row = node("li");
+      row.append(node("span", `${item.level} · 점수 ${item.score}/4`, "grounding-level"), node("span", item.text));
+      for (const id of item.refs) {
+        const ref = references.get(id);
+        if (!ref) continue;
+        const link = node("a", `${ref.label} · ${id}`, `citation source-${ref.kind}`);
+        link.href = `#${ref.anchor}`;
+        link.dataset.refId = id;
+        row.append(link);
+      }
+      list.append(row);
+    }
+    box.append(list);
+  }
+  box.hidden = false;
 }
 
 function resetAnswer(message) {
@@ -184,7 +209,7 @@ $("question").oninput = () => {
   comparison();
 };
 $("cancel").onclick = () => controller?.abort();
-$("answer").onclick = event => {
+function openCitation(event) {
   const citation = event.target.closest("a.citation");
   if (!citation) return;
   const card = document.getElementById(citation.getAttribute("href").slice(1));
@@ -193,7 +218,9 @@ $("answer").onclick = event => {
   card.open = true;
   card.scrollIntoView({block: "center"});
   card.querySelector("summary").focus({preventScroll: true});
-};
+}
+$("answer").onclick = openCitation;
+if (!isDemo) $("grounding").onclick = openCitation;
 $("debug-toggle").onchange = () => { $("debug-panel").hidden = !$("debug-toggle").checked; };
 $("logout").onclick = async () => {
   try {
@@ -267,12 +294,7 @@ $("question-form").onsubmit = async event => {
           showCatalog(data.kb);
         }
       }
-      if (name === "guard") {
-        const view = guardSummary(data);
-        $("guard").className = `guard ${view.className}`;
-        $("guard").textContent = view.text;
-        $("guard").hidden = false;
-      }
+      if (name === "grounding") renderGrounding(data, references);
       if (name === "evidence") evidence(data);
       if (name === "trace") {
         references = indexReferences(data.references, {allowDemoMail: isDemo});

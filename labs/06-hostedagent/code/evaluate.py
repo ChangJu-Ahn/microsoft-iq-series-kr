@@ -78,8 +78,8 @@ async def main(efforts: list[str], output: Path, *, auto_route: bool = False, on
                                 row["route"] = data
                                 row["routed_kb_matches"] = (data.get("kb") == expected_kb
                                                             and data.get("probability", 0) >= data.get("threshold", 1))
-                            elif name == "guard":
-                                row["guard"] = data
+                            elif name == "grounding":
+                                row["grounding"] = data
                             elif name == "trace":
                                 row["trace_metrics"] = data["metrics"]
                                 row["trace_available"] = data["available"]
@@ -95,7 +95,7 @@ async def main(efforts: list[str], output: Path, *, auto_route: bool = False, on
                 row["status"] = "passed" if (
                     terminal == "done" and chunks and row["evidence_passed"]
                     and (not auto_route or row.get("routed_kb_matches"))
-                    and row.get("guard", {}).get("available") and not row["guard"].get("flagged")
+                    and row.get("grounding", {}).get("available")
                     and row.get("trace_available")
                     and row["trace_requested_effort"] == case["reasoning_effort"]
                     and row["completion"].get("reasoning_effort") == case["reasoning_effort"]
@@ -115,8 +115,10 @@ async def main(efforts: list[str], output: Path, *, auto_route: bool = False, on
                 "total": len(rows),
                 "evidence_passed": sum(bool(row.get("evidence_passed")) for row in rows),
                 "route_correct": sum(bool(row.get("routed_kb_matches")) for row in rows),
-                "guard_flagged": sum(bool(row.get("guard", {}).get("flagged")) for row in rows),
-                "guard_unavailable": sum("guard" in row and not row["guard"].get("available") for row in rows),
+                "grounding_checked": sum(row.get("grounding", {}).get("checked", 0) for row in rows),
+                "grounding_flagged": sum(len(row.get("grounding", {}).get("flagged", [])) for row in rows),
+                "grounding_unavailable": sum("grounding" in row and not row["grounding"].get("available")
+                                             for row in rows),
             }
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
