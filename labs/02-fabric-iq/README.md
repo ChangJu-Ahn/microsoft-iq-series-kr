@@ -40,13 +40,13 @@
 
 각자 권한이 있는 Fabric 작업 영역에 리소스를 준비합니다. 참가자가 20명이면 작업 영역과 실습 항목도 참가자별로 구분하며, 진행자의 기존 작업 영역을 기본값으로 사용하지 않습니다. Fabric 작업 영역은 Azure 리소스 그룹만 분리한다고 자동으로 분리되지 않습니다.
 
-**사전 준비:** Fabric 용량이 할당된 작업 영역, Contributor 이상 권한, 온톨로지·Data Agent에 필요한 테넌트 설정, 제공된 Mock MES 주소·키가 필요합니다.
+**사전 준비:** Fabric 용량이 할당된 작업 영역, Contributor 이상 권한, 온톨로지·Data Agent에 필요한 [테넌트 설정](#tenant-settings), 제공된 Mock MES 주소·키가 필요합니다. 제공 상태는 온톨로지(Ontology) Preview, Data Agent GA입니다.
 
 | 순서 | 수행 내용 | 실행 자료·확인 결과 |
 | --- | --- | --- |
 | 1 | 스키마가 활성화된 `factory_lakehouse`를 만들고 기본 Lakehouse로 연결 | [Lakehouse 노트북](helper-new/01_factory_lakehouse.ipynb): MES 3개·QMS 8개 테이블과 저장값 검증 |
 | 2 | Eventhouse와 읽기/쓰기 KQL Database `fdc_eventhouse`를 준비하고 Query URI 설정 | [Eventhouse 노트북](helper-new/02_fdc_eventhouse.ipynb): 센서 스펙 42행·판독값·중복 키 확인 |
-| 3 | 같은 소스의 온톨로지와 시계열 바인딩 생성·Graph 새로 고침 | [온톨로지 노트북](helper-new/03_manufacturing_ontology.ipynb): 엔터티 11개·관계 18개의 실제 조회 대조 |
+| 3 | 같은 소스로 새 환경 온톨로지와 시계열 바인딩 생성, 필요하면 Graph 구체화 | [온톨로지 노트북](helper-new/03_manufacturing_ontology.ipynb): 엔터티 11개·관계 18개의 실제 조회 대조 |
 | 4 | 자신의 온톨로지를 Data Agent 소스로 연결하고 지침 적용·게시 | [Data Agent 지침](helper-new/data-agent-instructions.txt): 게시된 소스와 버전 확인 |
 | 5 | 기본 질문을 새 대화에서 실행하고, 필요한 확장 질문을 선택 | [업무 질문과 판정 기준](helper-new/README-ontology-business-scenarios.md): ID·관계·시간·집계를 원본과 대조 |
 
@@ -67,10 +67,25 @@
 ### 사전 준비와 실행 파일
 
 - Azure 구독에서 기존 그룹·Fabric 용량을 조회할 권한, Fabric 조직 계정과 작업 영역 생성·용량 할당 권한이 필요합니다. 새 용량이 필요한 경우에만 해당 생성·관리 권한을 추가로 확인합니다.
-- Fabric 작업 영역 Contributor 이상 권한과 온톨로지·Data Agent에 필요한 테넌트 사용 설정을 확인합니다. 화면의 Power BI Pro 생성 경로를 사용할 경우 해당 라이선스·권한도 확인합니다.
+- Fabric 작업 영역 Contributor 이상 권한과 [아래 테넌트 설정](#tenant-settings)을 확인합니다. 화면의 Power BI Pro 생성 경로를 사용할 경우 해당 라이선스·권한도 확인합니다.
 - 기존 용량의 소유·SKU·리전·상태·사용 현황을 먼저 확인하고 실습용으로 격리해 사용할 수 있는 적절한 용량을 선택합니다. 새 유료 F2 용량이 필요한 경우 배포 전에 현재 가격과 사용할 수 있는 기능을 확인합니다. 지원 여부나 권한 오류를 우회하기 위해 공용 데이터의 보안을 낮추지 않습니다.
 - 제공된 Mock MES 주소·실습용 키를 준비합니다. 01·02번은 `MES_KEY_INPUT`을 직접 사용하며, 입력한 실제 키는 원격 노트북 소스에 저장됩니다. 환경 변수나 숨김 프롬프트에서 자동 공급된다고 가정하지 않습니다.
 - 실행 설정과 재실행 안전장치는 [현재 실행 도우미](helper-new/README.md)를 기준으로 합니다. 과거 화면의 코드·셀 번호보다 현재 파일의 변수와 설명을 우선합니다.
+
+<a id="tenant-settings"></a>
+
+**필요한 테넌트 설정:** Fabric 관리자가 **OneLake catalog > Govern > Configurations > Tenant settings**에서 확인합니다. 설정 변경은 반영까지 최대 1시간 정도 걸릴 수 있습니다.
+
+| 대상 | 설정 이름 |
+| --- | --- |
+| 온톨로지 | Users can create Ontology (preview) items |
+| 온톨로지(new experience 항목 생성) | Users can create Fabric items |
+| Data Agent | Users can use Copilot, AI Agents and other AI experiences powered by Azure OpenAI |
+| Data Agent | Capacities can be designated as Fabric Copilot capacities |
+| Data Agent(EU 데이터 경계·미국 밖 용량, 예: Korea Central) | Data sent to Azure OpenAI can be processed outside your capacity's geographic region, compliance boundary, or national cloud instance |
+| Data Agent(같은 조건) | Data sent to Azure OpenAI can be stored outside your capacity's geographic region, compliance boundary, or national cloud instance |
+
+근거: [온톨로지 테넌트 설정](https://learn.microsoft.com/en-us/fabric/iq/ontology/overview-tenant-settings) · [Data Agent 테넌트 설정](https://learn.microsoft.com/en-us/fabric/data-science/data-agent-tenant-settings)
 
 | 순서 | 파일 | 주요 설정 |
 | --- | --- | --- |
@@ -91,7 +106,7 @@
 | Fabric 워크스페이스 | `<본인이 정한 고유 작업 영역 이름>` | `IQ-Fabric-v2-0917` |
 | Lakehouse | `factory_lakehouse` | 같은 이름 |
 | Eventhouse / KQL Database | `fdc_eventhouse` / `fdc_eventhouse` | 같은 이름 |
-| 온톨로지 | `Factory_Ontology` | 같은 이름 |
+| 온톨로지(새 환경) | `Factory_Ontology` | 같은 이름(이전 환경) |
 | Data Agent | `factory_dataagent` | 같은 이름 |
 
 `<...>`는 직접 정할 값을 표시한 것으로 그대로 입력하지 않습니다. 용량 이름은 포털의 이름 규칙·사용 가능 여부 검사를 따릅니다. 이후 화면에서 과거 용량·작업 영역 이름이 보이면 **자신이 이번에 정한 이름**으로 대체합니다. 이미 동일 항목을 준비했다면 실제 ID와 소유·사용 범위를 확인하며, 무조건 중복 생성하거나 덮어쓰지 않습니다.
@@ -121,8 +136,8 @@ Azure 리소스 그룹에 속하는 것은 **Fabric 용량 리소스**입니다.
 | [9](#step-09) | 02번 FDC 노트북 실행 |
 | [10](#step-10) | FDC 저장 데이터 검증 |
 | [11](#step-11) | 예약 양식 확인 — 키 공급 미구성 시 미저장 |
-| [12](#step-12) | 03번 온톨로지 노트북 실행 |
-| [13](#step-13) | Graph에서 GQL 조회 |
+| [12](#step-12) | 03번 노트북으로 새 환경 온톨로지 생성·화면 확인 |
+| [13](#step-13) | Graph 구체화(선택)와 GQL 조회 |
 | [14](#step-14) | Data Agent 생성·소스 연결 |
 | [15](#step-15) | 지침 반영 |
 | [16](#step-16) | 게시·기본 질문·선택적 후속·확장 질문 |
@@ -454,7 +469,7 @@ MES_KEY_INPUT = "<YOUR_MES_KEY>"
 - `KUSTO_DATABASE`: 생성한 **KQL Database 이름**. 이 실습은 `fdc_eventhouse`를 사용합니다.
 - `MES_KEY_INPUT`: 01번과 같은 Mock MES의 실습용 키입니다. 키가 없으면 실행하지 않습니다.
 
-현재 파일은 `MES_KEY_INPUT`을 직접 사용합니다. 노트북 도입부에 남은 환경 변수·비밀번호 프롬프트 설명만 보고 자동으로 키가 공급된다고 가정하지 않습니다. 실제 키는 소스에 임시 입력하고 완료 후 제거합니다. 과거 캡처의 키 행은 가렸습니다.
+현재 파일은 `MES_KEY_INPUT`을 직접 사용하며 환경 변수나 프롬프트에서 키를 자동으로 읽지 않습니다. 실제 키는 소스에 임시 입력하고 완료 후 제거합니다. 과거 캡처의 키 행은 가렸습니다.
 
 ### 9-3. 최초 실행
 
@@ -565,6 +580,10 @@ fdc_sensor_reading
 
 ## 12. 온톨로지 노트북 준비 및 실행
 
+> 03번 노트북은 **새 환경(new experience) 온톨로지**(`properties.generation = 2`)를 만듭니다. 온톨로지는 Preview이며 이전 환경(old experience)은 **2027-03-31** 사용 중지 예정입니다. 근거: [Migrate from old experience](https://learn.microsoft.com/en-us/fabric/iq/ontology/overview#migrate-from-old-experience)
+>
+> 진행자 라이브 데모는 이전 환경 `Factory_Ontology`를 포털의 새 환경 복사로 만든 `Factory_Ontology_NewExperience`를 사용합니다. 12~15단계의 과거 스크린샷 중 이전 환경 화면은 캡션에 표시했으며 글 설명을 우선합니다.
+
 ### 12-1. 임포트와 기본 연결
 
 01·02번 데이터 검증을 마친 뒤 워크스페이스의 **Import > Notebook > From this computer > Upload**에서 [03_manufacturing_ontology.ipynb](helper-new/03_manufacturing_ontology.ipynb)를 선택합니다.
@@ -581,58 +600,70 @@ fdc_sensor_reading
 
 ### 12-2. 입력과 실행
 
-패키지 설치 셀 다음의 설정 셀에서 두 값을 확인합니다. 과거에는 셀 4였으며, 현재는 [현재 실행 도우미](helper-new/README.md#실행-순서)의 설정을 따릅니다.
+첫 코드 셀(Parameters)에서 두 값을 확인합니다. 패키지 설치 셀은 없습니다. 자세한 설정은 [현재 실행 도우미](helper-new/README.md#실행-순서)를 따릅니다.
 
 ```python
 KQL_DATABASE_NAME = "fdc_eventhouse"
 ONTOLOGY_NAME = "Factory_Ontology"
 ```
 
-Lakehouse ID와 작업 영역 ID는 기본 연결에서, KQL Database ID는 현재 작업 영역의 정확한 DB 이름에서 찾습니다. 테이블 위치 `mes`·`qms`는 01번 적재 결과와 같아야 합니다.
+Lakehouse ID와 작업 영역 ID는 기본 연결에서, KQL Database ID와 Query URI는 현재 작업 영역의 정확한 DB 이름에서 찾습니다. 테이블 위치 `mes`·`qms`는 01번 적재 결과와 같아야 합니다.
 
 ![온톨로지 입력값과 Run all](../../assets/fabric-iq/63-ontology-settings.png)
 
-**Run all**을 선택합니다. 패키지 설치·인증·원본 검사·정의 게시·Graph 새로 고침을 순서대로 실행합니다. 런타임 재시작 안내가 나오면 재시작 후 설정 셀부터 계속합니다. 원본 검사 실패 시 안전장치를 끄거나 원본을 임의로 변경하지 않습니다. 동명 온톨로지 정의가 달라 중단되면 실제 ID·정의를 확인하며 무조건 삭제하지 않습니다.
+> 과거 화면입니다. 화면의 `%pip install` 셀은 현재 노트북에 없으므로 설정 셀과 **Run all** 위치만 참고합니다.
 
-과거 실행에서는 MES·QMS 원본 읽기와 온톨로지 생성까지 확인했습니다. 패키지 설치 셀에 기존 PyJWT 버전 충돌 경고가 출력됐지만 후속 인증·생성은 진행됐습니다. 이 경고를 모든 환경에서 무시해도 된다는 뜻은 아닙니다.
+**Run all**을 선택합니다. 원본 검사 → TMDL 정의 생성 → 새 환경 온톨로지 게시 → 저장된 정의 재확인 순서로 실행하며 Graph는 만들거나 새로 고치지 않습니다. 원본 검사가 실패해도 안전장치를 끄거나 원본을 임의로 변경하지 않습니다. 같은 이름의 온톨로지가 이전 환경 항목이거나 정의가 달라 중단되면 실제 ID·정의를 확인하고, 무조건 삭제하지 말고 다른 `ONTOLOGY_NAME`을 사용합니다.
 
-![온톨로지 원본 테이블 읽기 결과](../../assets/fabric-iq/64-ontology-preflight.png)
+정상 실행 시 원본 검사 셀과 게시 셀의 출력은 다음과 같습니다. 2026-12-30 시험 실행(테스트 이름 사용, 확인 후 삭제)의 값이며 행 수는 자신의 01·02번 결과를 따릅니다.
 
-| 항목 | 과거 생성 결과 — 이번 연결 대상으로 사용하지 않음 |
-| --- | --- |
-| Ontology ID | `f7e203de-0296-457f-8ffc-27537a1641e5` |
-| Graph ID | `60183a85-3052-44bf-8efa-6b9468af4d82` |
-| 모델 | 노드 유형 11개·관계 유형 18개 |
+```text
+Read mes.equipment: 8 rows
+...
+Read qms.disposition: 95 rows
+Verified 48 sensor channels for Equipment telemetry; no data tables were created or modified.
+Definition: 11 entity types, 18 relationship types, 47 TMDL parts
+Publication action: create
+Ontology create: Factory_Ontology (<온톨로지 ID>)
+properties.generation = 2
+Saved definition: 11 entity types, 18 relationship types, 6 Equipment time-series properties
+```
 
-과거 실행 도중 용량이 Paused 상태가 되어 사용자가 재개했습니다. 이후 Graph 편집 화면에는 로드 실패 안내가 남았지만 새 Queryset에서 다음 절의 일부 조회는 성공했습니다. **Graph 완료 출력·18개 관계 전체 대조까지 확인한 상태는 아닙니다.** 자신의 용량 상태·현재 오류를 확인하며 실패 안내만으로 데이터가 없거나 관계가 지원되지 않는다고 단정하지 않습니다.
+`properties.generation`이 2가 아니면 노트북이 중단합니다. 같은 정의로 다시 실행하면 `Publication action: reuse`가 출력되고 기존 항목을 재사용합니다. 온톨로지를 만들면 Fabric이 같은 작업 영역에 `<온톨로지 이름>_graph_<ID>` Graph model과 `<온톨로지 이름>_eh_<ID>` Eventhouse·KQL Database를 함께 만듭니다. 마지막 셀은 18개 관계의 기대 건수와 GQL을 출력합니다.
+
+### 12-3. 온톨로지 화면 확인
+
+작업 영역에서 출력된 이름의 **Ontology** 항목을 엽니다. 상단에 `This is the new Ontology experience.` 안내가 보이면 새 환경 항목입니다.
+
+1. 왼쪽 **Explorer**에서 **Entity types 11**, **Relationship types 18**을 확인합니다.
+2. **Equipment**를 선택하고 리본 **Entity type > Open details**를 선택합니다. **Configure**의 Properties에서 Entity type key가 `Eqp_eqp_id`이고 시계열 속성 6개의 데이터 원본이 `fdc_sensor_reading.<컬럼>`인지 확인합니다.
+3. **Instances** 탭에서 설비 행(`EQP-CMP01` 등)이 조회되는지 확인합니다.
+4. **Configure**에서 `fdc_sensor_reading.value`처럼 시계열 원본 링크를 선택하면 **Bind data** 화면이 열립니다. `fdc_sensor_reading`의 **Data preview**에서 FDC 판독값(`reading_ts`·`sensor_code`·`value`·`unit`·`status`)을 확인하고 **Cancel**로 나옵니다. 바인딩을 바꾸거나 **Save**하지 않습니다.
 
 <a id="step-13"></a>
 
-## 13. Graph에서 GQL 조회
+## 13. Graph 구체화와 GQL 조회(선택)
 
-### 13-1. 생성된 Graph 열기
+새 환경의 Graph는 **선택(opt-in) 기능**입니다. 온톨로지를 만들어도 Graph에 데이터가 자동 적재되지 않으며, 14단계 Data Agent 연결에 Graph 구체화가 필요하지 않습니다. 관계 건수를 GQL로 대조할 때만 진행합니다. 공식 문서에는 구체화용 REST API가 없으므로 화면에서 진행합니다. 근거: [Materialize a graph from an ontology](https://learn.microsoft.com/en-us/fabric/iq/ontology/how-to-use-ontology-graph)
 
-워크스페이스 목록에서 **이번 노트북이 생성한 Graph model** 항목을 엽니다. 과거 이름은 `Factory_Ontology_graph_f7e203de0296457f8ffc27537a1641e5`였으며 이번 이름·ID는 자신의 실행 출력에서 확인합니다. 기존 실습의 비슷한 이름과 혼동하지 않습니다.
+### 13-1. Graph 구체화
 
-왼쪽 **Nodes (11)**, **Edges (18)**에서 모델 구성을 확인합니다. `Data load is in progress`는 완료가 아닙니다. 다음 캡처는 과거 로드 중 상태를 기록한 것입니다.
+1. 온톨로지 리본에서 **Home > Manage > Graph**를 선택합니다.
+2. 검증이 끝나면 엔터티 목록의 **Status**를 확인합니다. Graph는 Lakehouse Delta 원본만 지원하고 여러 원본에 바인딩된 엔터티를 제외하므로, Eventhouse 시계열을 함께 바인딩한 **Equipment는 Ineligible(Unsupported Datasource)**로 표시됩니다. 오류가 아니라 공식 제한 사항입니다.
+3. 나머지 Eligible 엔터티 10개가 선택된 상태에서 **Continue**를 선택하고, **Projection summary**에서 **Materialize**를 선택합니다.
+4. **Materialization status**에서 **Graph materialized**와 Last refresh **Complete**를 확인한 뒤 조회합니다. 2026-12-30 시험에서는 몇 분이 걸렸습니다.
 
-![온톨로지 Graph의 노드 관계 목록과 로드 중 상태](../../assets/fabric-iq/67-graph-model-loading.png)
+Equipment가 포함된 관계 3개(`EquipmentHasRuns`, `EquipmentHasInspection`, `EquipmentHasNcr`)는 Graph에 들어가지 않아 GQL에서 오류가 납니다. 이 3개는 12-3의 온톨로지 화면이나 16단계 Data Agent 답변으로 따로 확인합니다.
 
-로드 실패 안내가 남아 있으면 실제 오류·용량 상태를 확인하고 **Retry**로 최신 상태를 확인할 수 있습니다. 과거에는 Retry 후에도 안내가 남았으므로 아래 실제 Queryset 결과와 구분하여 기록했습니다. 이번 실행에서도 로드가 실패하면 원본이나 모델을 임의로 바꾸지 않습니다.
+### 13-2. Query now와 Code editor
 
-![Graph 로드 실패 안내와 Retry](../../assets/fabric-iq/68-graph-retry-load.png)
-
-### 13-2. 새 Queryset과 Code editor
-
-Graph 상단 **Query > Create queryset**을 선택합니다.
-
-![Graph Query 메뉴](../../assets/fabric-iq/69-graph-query.png)
-
-이름에 `factory_graph_checks`를 입력하고 실습 워크스페이스 위치를 확인한 뒤 **Create**를 선택합니다.
+작업 영역에서 `<온톨로지 이름>_graph_<ID>` **Graph model**을 열고 **Query > Query now**를 선택합니다. 저장할 Queryset이 필요하면 **Query > Create queryset**에서 이름을 `factory_graph_checks`로 입력하고 실습 작업 영역을 확인한 뒤 **Create**를 선택합니다.
 
 ![Graph queryset 생성](../../assets/fabric-iq/70-create-graph-queryset.png)
 
-새 Queryset 상단의 **Query builder** 드롭다운을 열고 **Code editor**로 전환합니다. 아래 GQL을 한 블록씩 입력하고 재생 아이콘 **Run query**를 선택합니다. 쿼리를 바꿀 때는 편집기 전체를 선택하고 기존 내용을 지운 뒤 입력합니다.
+> 이전 환경 Graph에서 기록한 화면입니다. 뒤쪽의 로드 오류 안내와 노드 목록은 현재 화면과 다르며 대화 상자만 참고합니다.
+
+상단 **Query builder** 드롭다운을 열고 **Code editor**로 전환합니다. 아래 GQL을 한 블록씩 입력하고 **Run query**를 선택합니다. 쿼리를 바꿀 때는 편집기 내용을 모두 지운 뒤 입력합니다.
 
 ### 13-3. 실제 관계 건수 확인
 
@@ -641,18 +672,18 @@ MATCH (ncr:Nonconformance)-[:NcrHasDisposition]->(decision:Disposition)
 RETURN count(*) AS edge_count
 ```
 
-과거 결과는 **95**였습니다. 단순히 두 테이블의 ID를 나란히 표시한 것이 아니라 등록된 `NcrHasDisposition` 관계를 조회한 결과입니다. 이번에는 현재 원본의 관계별 기대 건수와 비교합니다.
+2026-12-30 새 환경 시험 결과는 **95**였고 03번 마지막 셀의 기대 건수와 같았습니다. 단순히 두 테이블의 ID를 나란히 표시한 것이 아니라 등록된 `NcrHasDisposition` 관계를 조회한 결과입니다.
 
 ![NcrHasDisposition 실제 GQL 관계 95건](../../assets/fabric-iq/71-gql-ncr-disposition-count.png)
 
+> 이전 환경 Graph에서 기록한 화면이며 새 환경 시험에서도 같은 95건이 나왔습니다.
+
 ```gql
-MATCH (equipment:Equipment)-[:EquipmentHasRuns]->(run:ProcessRun)
+MATCH (lot:ProductionLot)-[:LotHasRuns]->(run:ProcessRun)
 RETURN count(*) AS edge_count
 ```
 
-과거 결과는 **84**였습니다. 당시 전체 공정 91행에는 설비가 없는 공정도 있었으므로 전체 공정 수와 관계 건수가 같다고 가정하지 않습니다.
-
-![EquipmentHasRuns 실제 GQL 관계 84건](../../assets/fabric-iq/72-gql-equipment-runs-count.png)
+시험 결과는 **91**이었습니다. 시험 실행에서는 Graph에 포함된 관계 15개의 GQL 건수가 모두 기대 건수와 같았습니다. 현재 원본의 관계별 기대 건수와 비교합니다.
 
 ### 13-4. 업무 속성 샘플 확인
 
@@ -665,11 +696,13 @@ ORDER BY ncr_id
 LIMIT 5
 ```
 
-과거에는 `NCR-2026-0001`~`0005`, 연결된 `DSP-2026-0001`~`0005`와 승인 상태를 확인했습니다. 실제 속성명은 모델의 접두사와 축약 규칙을 따르므로 원본 컬럼 이름만으로 임의 작성하지 않습니다. 현재 게시된 스키마와 비교하고 **Save**로 Queryset을 저장합니다.
+`NCR-2026-0001`~`0005`, 연결된 `DSP-2026-0001`~`0005`와 승인 상태가 나오는지 확인합니다. 실제 속성명은 모델의 접두사와 축약 규칙을 따르므로 원본 컬럼 이름만으로 임의 작성하지 않습니다. Queryset을 만들었다면 **Save**로 저장합니다.
 
 ![부적합 ID 처리 ID 승인 상태의 실제 GQL 샘플](../../assets/fabric-iq/73-gql-business-sample.png)
 
-과거에 확인한 관계는 위 두 종류입니다. **18개 관계 전체 검증은 03번 마지막 셀에서 출력하는 관계별 기대 건수와 새 Queryset의 실제 결과를 각각 대조**해야 합니다. Graph 로드 완료, 샘플 조회, 전체 관계 검증을 구분하며 샘플 성공으로 전체 검증을 대신하지 않습니다.
+> 이전 환경 Graph에서 기록한 화면입니다. 같은 쿼리를 새 환경 Graph에서 실행해 같은 ID와 승인 상태를 확인했습니다.
+
+**18개 관계 전체 검증은 03번 마지막 셀의 관계별 기대 건수와 실제 결과를 각각 대조**합니다. Graph로 15개, Graph에서 제외된 Equipment 관계 3개는 다른 방법으로 확인하며 샘플 성공으로 전체 검증을 대신하지 않습니다.
 
 <a id="step-14"></a>
 
@@ -683,23 +716,23 @@ LIMIT 5
 
 ![factory_dataagent 생성](../../assets/fabric-iq/76-create-factory-dataagent.png)
 
-상단 **Add data > Data source**를 선택합니다. Azure AI Search 소스를 추가하는 단계가 아닙니다.
+빈 에이전트의 **Build your data agent** 화면에서 **Add an ontology**를 선택합니다. **Add an ontology** 창(OneLake catalog)에서 12단계에서 만든 온톨로지(유형 **Ontology**)를 선택하고 **Add**를 누릅니다. 이름이 비슷한 이전 환경 온톨로지·Graph model·Lakehouse를 선택하지 않으며, 같은 이름이 여러 개면 항목 ID를 확인합니다. 근거: [Create a data agent with an ontology](https://learn.microsoft.com/en-us/fabric/iq/ontology/how-to-create-data-agent)
 
-![Data Agent Add data](../../assets/fabric-iq/77-agent-add-data.png)
+Explorer의 **Sources** 탭에서 온톨로지를 펼쳐 **Entity types** 11개를 확인합니다. 연결 직후 데이터가 없다는 오류가 나면 몇 분 뒤 다시 질문합니다. 소스가 표시된 것만으로 게시본에 연결됐다고 가정하지 않고 16절의 게시본도 확인합니다.
 
-OneLake catalog에서 **Factory_Ontology**, 유형 **Ontology**, 위치 **자신의 작업 영역**인 항목을 선택하고 **Add**를 누릅니다. 같은 이름이 여러 개라면 위치·항목 상세·이번 실행 ID를 확인합니다. Graph model·Lakehouse를 대신 선택하지 않습니다.
+Data Agent에는 온톨로지를 하나만 연결할 수 있습니다. 연결된 동안 **Add an ontology**는 비활성화됩니다. 이전 환경 온톨로지에 연결된 기존 에이전트는 새 환경 복사본으로 자동 전환되지 않으므로, 온톨로지 항목의 **More actions > Remove > Yes, remove**로 제거한 뒤 새 환경 온톨로지를 추가하고 다시 게시합니다.
 
-![이번 워크스페이스의 Factory_Ontology 선택](../../assets/fabric-iq/78-agent-select-ontology.png)
-
-Explorer에서 **Factory_Ontology**를 펼쳐 엔터티 11개를 확인합니다. 과거 최초 연결에서는 `No tables selected yet` 안내가 잠시 나타났습니다. 소스의 메뉴에서 **Refresh**하고 로딩이 끝난 뒤 해당 안내가 사라지는지 확인합니다. 소스가 표시된 것만으로 게시본에 연결됐다고 가정하지 않고 16절의 게시본도 확인합니다.
+> 진행자 라이브 데모의 `factory_dataagent`는 포털의 **새 환경으로 복사**로 만든 `Factory_Ontology_NewExperience`에 연결되어 게시되어 있습니다. 2026-12-30 시험에서는 테스트 온톨로지를 연결한 지침 없는 초안 에이전트도 선택적 후속 질문(대기·반려)에 14행(반려 7·대기 7)을 반환했습니다.
 
 <a id="step-15"></a>
 
 ## 15. Data Agent 지침 반영
 
-상단 **Agent instructions**를 선택하고 가운데 기본 예제 문장을 클릭해 편집합니다. 기존 예제를 모두 지운 뒤 [data-agent-instructions.txt](helper-new/data-agent-instructions.txt)의 **현재 전문**을 넣습니다. Markdown 미리보기 영역을 선택해 저장합니다.
+Explorer의 **Setup** 탭 또는 상단 **Agent instructions**를 선택하고 Markdown 편집기에서 편집합니다. 기존 예제를 모두 지운 뒤 [data-agent-instructions.txt](helper-new/data-agent-instructions.txt)의 **현재 전문**을 넣고 Markdown 미리보기 영역을 선택해 저장합니다. 마지막 줄 `Support group by in GQL.`은 온톨로지 소스의 집계 관련 알려진 문제에 대해 [공식 가이드](https://learn.microsoft.com/en-us/fabric/iq/ontology/how-to-create-data-agent#provide-agent-instructions)가 안내하는 문장이므로 지우지 않습니다.
 
 ![제공된 한국어 Data Agent 지침 입력](../../assets/fabric-iq/79-agent-instructions.png)
+
+> 이전 환경 온톨로지로 기록한 화면입니다. 현재는 Explorer 첫 탭 이름이 **Sources**이고 온톨로지 아래에 **Entity types** 폴더가 표시됩니다.
 
 과거에는 앞뒤 공백을 제외한 **4,003자와 SHA-256**을 당시 로컬 파일과 비교했습니다. **현재 지침의 길이나 해시가 그 값과 같아야 한다는 뜻은 아닙니다.** 이번에는 현재 파일의 처음·끝과 전문이 누락 없이 반영됐는지 비교합니다. 지침은 한국어 답변·실제 관계와 조회 근거·센서별 단위·공정 시간 구간·합성 데이터의 한계를 포함합니다. 문서의 질문이나 진행자용 설명을 지침에 추가하지 않습니다. 로컬 파일만 확인해 원격 설정이 바뀌었다고 판단하지 않습니다.
 
@@ -713,7 +746,7 @@ Explorer에서 **Factory_Ontology**를 펼쳐 엔터티 11개를 확인합니다
 
 ![More items의 Publish](../../assets/fabric-iq/80-agent-publish-menu.png)
 
-게시 확인창에서 이름과 설명을 확인합니다. 이 실습에서는 **Also publish to Microsoft 365 Copilot: Off**를 유지하고 **Publish**를 선택합니다. 별도 Microsoft 365 배포는 수행하지 않습니다.
+**Publish changes** 확인창에서 **Description of purpose and capabilities**(선택)를 확인합니다. 이 실습에서는 **Also publish to Microsoft Copilot** 스위치를 끈 상태로 유지하고 **Publish**를 선택합니다. `Successfully published data agent` 알림을 확인합니다. 별도 Microsoft 365 배포는 수행하지 않습니다.
 
 ![Fabric Data Agent 게시 확인](../../assets/fabric-iq/81-agent-publish-confirm.png)
 
@@ -723,9 +756,11 @@ Explorer에서 **Factory_Ontology**를 펼쳐 엔터티 11개를 확인합니다
 
 ### 16-2. 현재 비즈니스 시나리오의 질문 11개
 
-[비즈니스 시나리오](helper-new/README-ontology-business-scenarios.md)의 **기본 질문 0~4 다섯 개 + 선택적 승인 후속 한 개 + 확장 A~E 다섯 개**를 아래에 그대로 제공합니다. 각 블록만 **Ask a question about your data**에 붙여 넣고 **Send**합니다. 각 질문은 새 대화에서 실행하되 질문 0의 후속 필터는 같은 대화에서 이어 사용할 수 있습니다. 설명·확인 기준은 질문에 함께 붙여 넣지 않습니다.
+[비즈니스 시나리오](helper-new/README-ontology-business-scenarios.md)의 **기본 질문 0~4 다섯 개 + 선택적 승인 후속 한 개 + 확장 A~E 다섯 개**를 아래에 그대로 제공합니다. 각 블록만 질문 입력란(**Ask a question to test the data agent's response**)에 붙여 넣고 **Send**합니다. 각 질문은 새 대화에서 실행하되 질문 0의 후속 필터는 같은 대화에서 이어 사용할 수 있습니다. 설명·확인 기준은 질문에 함께 붙여 넣지 않습니다.
 
 기본 질문으로 관계를 먼저 확인하고 목적에 맞는 확장 질문을 선택합니다. 질문이 준비되어 있다는 사실은 실행 성공을 뜻하지 않습니다. **확장 A~E는 실행 미검증**이며 실제 판정은 [시나리오별 확인 기준](helper-new/README-ontology-business-scenarios.md#기본-질문)과 [기간과 답변 판정](helper-new/README-ontology-business-scenarios.md#기간과-답변-판정)을 따릅니다.
+
+> **Data Agent 공식 제한:** Fabric Data Agent는 현재 영어 외 언어를 지원하지 않으며 질문·지침·예제 쿼리를 영어로 작성하도록 권장합니다. 이 실습의 한국어 지침·질문은 공식 지원 범위 밖이므로 같은 질문이어도 결과가 달라질 수 있습니다. 응답은 최대 25행·25열로 제한되므로, 전체 목록이 필요한 질문(예: 질문 0의 NCR 전체)이 잘리면 **부분 확인**으로 기록하고 필터·집계로 범위를 좁혀 다시 묻습니다. 자세한 내용은 [Data Agent 제한 사항](https://learn.microsoft.com/en-us/fabric/data-science/concept-data-agent#limitations)을 확인합니다.
 
 #### 기본 질문 0. 부적합 처리·승인 현황
 
@@ -864,11 +899,13 @@ OQC 합격 후보의 다른 검사·품질 조치도 확인하고 직접 연결�
 
 [05 Foundry IQ](../05-foundry-iq/README.md) 신규 실습은 공정 지원 KB(MES·매뉴얼)와 품질 조사 KB(작업지시서·인수인계서·Fabric IQ·Work IQ)를 분리합니다. 품질 시나리오는 지정 NCR 한 건을 원본 소스에서 조회·대조하며, 이 랩의 확장 A~E 전체를 자동 실행하거나 앞 답변을 복사해 취합하는 방식이 아닙니다. [06 Hosted Agent](../06-hostedagent/README.md#발표자용-기존-kb-구성)는 공정 KB에 Web IQ도 포함한 기존 구성의 참고 데모이며 참가자 필수 배포 단계가 아닙니다.
 
+**참고(MCP):** 이 랩은 MCP를 사용하지 않습니다. GA인 [Fabric IQ MCP](https://learn.microsoft.com/en-us/fabric/iq/connectors/fabric-iq-mcp)는 Power BI 보고서·시맨틱 모델용이며 온톨로지와 Data Agent는 지원하지 않습니다. 다른 MCP 클라이언트에서 온톨로지를 사용하려면 [Fabric IQ Ontology MCP(Preview)](https://learn.microsoft.com/en-us/microsoft-copilot-studio/mcp-fabric-iq-ontology)를, 게시된 Data Agent를 사용하려면 [Data Agent MCP 서버](https://learn.microsoft.com/en-us/fabric/data-science/data-agent-mcp-server)를 참고합니다.
+
 ## 검증 상태
 
 - [업무 시나리오의 검증 기록](helper-new/README-ontology-business-scenarios.md#검증-상태)은 기본 질문 1~4의 사용자 확인과 질문 0의 제공 답변 확인을 기록합니다. 원본 데이터·실행 질의를 모두 대조했다는 뜻은 아닙니다.
 - 별도로 기록된 2026-09-17 실행에서는 `NcrHasDisposition` 95건·`EquipmentHasRuns` 84건의 GQL 조회와 질문 0 최종 목록의 중복·누락 실패가 있었습니다. 질문 0의 사용자 제공 답변 확인과 이 실행을 같은 성공 기록으로 합치지 않습니다.
-- 예약·증분 검증, Graph 완료 출력, 18개 관계 전체 대조는 미완료·미확인입니다. 저장소의 세 현재 노트북에는 실행 출력이 없으며, 기록된 당시 행수·시각은 현재 클라우드 상태나 재실행 기대값을 보장하지 않습니다. 이번 문서는 새 원격 실행 결과를 추가하지 않습니다.
+- 2026-12-30 시험 실행에서 03번 노트북의 새 환경 온톨로지 생성(`properties.generation = 2`)과 Graph에 포함된 관계 15개의 GQL 건수 일치를 확인했습니다. Equipment 관계 3개는 Graph에서 제외되므로 GQL로 대조하지 않았고, 예약·증분 검증은 미완료·미확인입니다. 저장소의 세 현재 노트북에는 실행 출력이 없으며, 기록된 당시 행수·시각은 현재 클라우드 상태나 재실행 기대값을 보장하지 않습니다. 03번 시험 외의 새 원격 실행 결과는 추가하지 않았습니다.
 - 과거 로컬 회귀 검사는 보관본과 생성값·요청·오류 동작을 비교했으며, 해당 테스트 스크립트는 현재 배포 자료에서 제외했습니다. [검증 범위](helper-new/README.md#코드-구조와-로컬-회귀-확인)를 참고하세요. Spark 적재·Eventhouse 증분·온톨로지 게시의 실제 환경 재검증과는 별개입니다.
 
 ## 비용 및 정리
