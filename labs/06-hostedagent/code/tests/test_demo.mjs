@@ -56,6 +56,8 @@ test("the public recording contains exactly two real, complete Medium runs per K
     assert.ok(!item.events.some(event => event.name === "error"));
     const grounding = item.events.find(event => event.name === "grounding")?.data;
     assert.ok(grounding?.available && grounding.checked > 0, "recorded Decision-1.1 grounding result");
+    assert.ok(grounding.calls?.length > 0 && grounding.calls.every(call => call.request?.questions && (call.response || call.error)),
+      "recorded Decision-1.1 request and response");
     assert.equal(recordingFor(data, item), item);
   }
 });

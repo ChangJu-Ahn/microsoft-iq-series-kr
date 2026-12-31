@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from azure.identity.aio import DefaultAzureCredential, get_bearer_token_provider
 import httpx
 
-from trace_view import source_content
+from trace_view import WEB_IQ_PREVIEW_LIMIT, source_content
 
 ROUTE_THRESHOLD = 0.8
 ROUTE_OPTIONS = {
@@ -51,13 +51,16 @@ def decision_url() -> str:
     return f"https://{parsed.hostname}/providers/microsoft/v1/systemone"
 
 
+def deployment_name() -> str:
+    return os.environ.get("DECISION_DEPLOYMENT_NAME", "decision-1-1")
+
+
 async def ask(state: str, questions: dict, *, token_provider=None, transport=None) -> dict:
     if token_provider is None:
         async with DefaultAzureCredential() as credential:
             provider = get_bearer_token_provider(credential, "https://ai.azure.com/.default")
             return await ask(state, questions, token_provider=provider, transport=transport)
-    body = {"model": os.environ.get("DECISION_DEPLOYMENT_NAME", "decision-1-1"),
-            "state": state, "questions": questions}
+    body = {"model": deployment_name(), "state": state, "questions": questions}
     async with httpx.AsyncClient(timeout=8, transport=transport) as client:
         for attempt in range(2):
             response = await client.post(decision_url(), json=body,
@@ -86,10 +89,11 @@ def probability(value) -> float:
 
 async def route_kb(question: str, **kwargs) -> dict:
     started = time.monotonic()
-    answers = await ask(question, {"kb": {
+    questions = {"kb": {
         "type": "choice", "instructions": "이 제조 현장 질문에 답하려면 어느 Knowledge Base를 조회해야 하나요?",
         "criteria": ROUTE_OPTIONS,
-    }}, **kwargs)
+    }}
+    answers = await ask(question, questions, **kwargs)
     answer = answers.get("kb")
     choice = answer.get("choice") if isinstance(answer, dict) else None
     probabilities = answer.get("probabilities") if isinstance(answer, dict) else None
@@ -99,6 +103,7 @@ async def route_kb(question: str, **kwargs) -> dict:
         "kb": choice, "probability": probability(probabilities.get(choice)),
         "probabilities": {name: probability(probabilities[name]) for name in ROUTE_OPTIONS if name in probabilities},
         "seconds": round(time.monotonic() - started, 3), "threshold": ROUTE_THRESHOLD,
+        "call": {"request": {"model": deployment_name(), "state": question, "questions": questions}, "response": answers},
     }
 
 
@@ -137,6 +142,16 @@ def evidence_by_ref(result: dict) -> dict[str, dict]:
     return evidence
 
 
+def displayed_state(state: dict) -> dict:
+    """화면에 보여 줄 요청 본문. Web IQ 근거는 이용 약관에 따라 200자만 표시합니다."""
+    items = []
+    for item in state["근거"]:
+        if item["출처"] == SOURCE_LABELS["ks-process-webiq-v2"] and len(item["내용"]) > WEB_IQ_PREVIEW_LIMIT:
+            item = {**item, "내용": item["내용"][:WEB_IQ_PREVIEW_LIMIT], "전송_길이": len(item["내용"])}
+        items.append(item)
+    return {"근거": items}
+
+
 def grounding_score(answer) -> float:
     value = answer.get("score") if isinstance(answer, dict) else None
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= len(GROUNDING_LEVELS) - 1:
@@ -158,14 +173,26 @@ async def check_grounding(answer: str, result: dict, *, token_provider=None, tra
         if known:
             groups.setdefault(known, []).append(text)
     gate = asyncio.Semaphore(8)
+    calls = []
 
     async def score_group(refs, claims):
-        state = json.dumps({"근거": [evidence[ref] for ref in refs]}, ensure_ascii=False)
+        state = {"근거": [evidence[ref] for ref in refs]}
         questions = {f"c{i}": {"type": "score", "instructions": GROUNDING_INSTRUCTIONS + claim,
                                "criteria": GROUNDING_LEVELS} for i, claim in enumerate(claims)}
-        async with gate:
-            answers = await ask(state, questions, token_provider=token_provider, transport=transport)
-        return [grounding_score(answers.get(f"c{i}")) for i in range(len(claims))]
+        call = {"refs": list(refs), "response": None,
+                "request": {"model": deployment_name(), "state": displayed_state(state), "questions": questions}}
+        calls.append(call)
+        call_started = time.monotonic()
+        try:
+            async with gate:
+                call["response"] = await ask(json.dumps(state, ensure_ascii=False), questions,
+                                             token_provider=token_provider, transport=transport)
+            return [grounding_score(call["response"].get(f"c{i}")) for i in range(len(claims))]
+        except (DecisionError, httpx.HTTPError) as exc:
+            call["error"] = {"code": type(exc).__name__, "http_status": getattr(exc, "http_status", None)}
+            raise
+        finally:
+            call["seconds"] = round(time.monotonic() - call_started, 3)
 
     results = await asyncio.gather(*(score_group(refs, claims) for refs, claims in groups.items()),
                                    return_exceptions=True)
@@ -179,12 +206,12 @@ async def check_grounding(answer: str, result: dict, *, token_provider=None, tra
             raise scores
         checked += len(claims)
         flagged += [{"text": claim[:300], "refs": list(refs), "score": round(score, 2),
-                     "level": GROUNDING_LEVELS[round(score)]}
+                     "level": GROUNDING_LEVELS[int(score + 0.5)]}
                     for claim, score in zip(claims, scores) if score < GROUNDING_THRESHOLD]
     if unchecked and not checked:
         return {"available": False, "code": type(failure).__name__,
-                "http_status": getattr(failure, "http_status", None)}
+                "http_status": getattr(failure, "http_status", None), "calls": calls}
     return {"available": True, "checked": checked, "supported": checked - len(flagged),
             "flagged": sorted(flagged, key=lambda item: item["score"]), "unchecked": unchecked,
             "requests": len(groups), "threshold": GROUNDING_THRESHOLD,
-            "seconds": round(time.monotonic() - started, 3)}
+            "seconds": round(time.monotonic() - started, 3), "calls": calls}

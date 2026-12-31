@@ -38,6 +38,7 @@ test("recorded Web IQ previews keep the 200-character display limit", async () =
     if (Array.isArray(value)) return value.forEach(walk);
     if (!value || typeof value !== "object") return;
     if (value.source === "ks-process-webiq-v2" && typeof value.sourcePreview === "string") previews.push(value);
+    if (value["출처"] === "Web IQ 공개 웹 자료") assert.ok(value["내용"].length <= 200, "Decision request evidence");
     Object.values(value).forEach(walk);
   };
   walk(JSON.parse(await fixture("recordings.json")));

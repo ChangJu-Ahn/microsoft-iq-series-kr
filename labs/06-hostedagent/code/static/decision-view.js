@@ -39,3 +39,24 @@ export function groundingSummary(report) {
        items: report.flagged}
     : {className: "grounding-ok", text: `✓ 근거 대조(Decision-1.1): 인용 문장 ${report.checked}개 모두 인용한 근거 원문과 일치${tail}`, items: []};
 }
+
+export function decisionCalls({route, grounding}) {
+  const calls = [];
+  if (route?.call) {
+    calls.push({title: "KB 자동 선택 · 요청", meta: `입력: 사용자 질문 · 출력: ${kbLabel(route.kb)} (${percent(route.probability)})`,
+      rows: [], request: route.call.request, response: route.call.response});
+  }
+  for (const [index, call] of (grounding?.calls || []).entries()) {
+    const rows = Object.entries(call.request.questions).map(([name, question]) => {
+      const raw = call.response?.[name]?.score;
+      const score = Number.isFinite(raw) ? Math.round(raw * 100) / 100 : null;
+      return {sentence: question.instructions.split("답변 문장: ").at(-1), score,
+        level: score === null ? "응답 없음" : question.criteria[Math.round(raw)]};
+    });
+    const failure = call.error ? ` · 실패 ${call.error.code}${call.error.http_status ? ` · HTTP ${call.error.http_status}` : ""}` : "";
+    calls.push({title: `근거 대조 · 요청 ${index + 1}`,
+      meta: `인용 근거 ${call.refs.join("·")} · 문장 ${rows.length}개 · ${call.seconds}초${failure}`,
+      rows, request: call.request, response: call.response});
+  }
+  return calls;
+}

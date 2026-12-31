@@ -1,5 +1,5 @@
 import {readEvents} from "./sse.js";
-import {renderTrace, node} from "./trace.js";
+import {renderTrace, renderDecision, node} from "./trace.js";
 import {renderComparison} from "./comparison.js";
 import {renderMarkdown} from "./markdown.js";
 import {indexReferences, renderReferences, sourceInfo} from "./references.js";
@@ -239,6 +239,7 @@ $("question-form").onsubmit = async event => {
   let renderFrame = null;
   let references = new Map();
   let citationKey = null;
+  let routeReport = null;
   const renderAnswer = () => {
     $("answer").innerHTML = renderMarkdown(answerMarkdown, references);
     const ids = [...new Set([...$("answer").querySelectorAll(".citation[data-ref-id]")]
@@ -286,6 +287,7 @@ $("question-form").onsubmit = async event => {
     for await (const {name, data} of events) {
       if (name === "status") $("status").textContent = (isDemo ? "기록 재생 · " : "") + data.message;
       if (name === "route") {
+        routeReport = data;
         $("route").textContent = routeSummary(data);
         $("route").hidden = false;
         if (routeAccepted(data)) {
@@ -293,7 +295,10 @@ $("question-form").onsubmit = async event => {
           showCatalog(data.kb);
         }
       }
-      if (name === "grounding") renderGrounding(data, references);
+      if (name === "grounding") {
+        renderGrounding(data, references);
+        renderDecision($("debug-content"), {route: routeReport, grounding: data});
+      }
       if (name === "evidence") evidence(data);
       if (name === "trace") {
         references = indexReferences(data.references, {allowDemoMail: isDemo});

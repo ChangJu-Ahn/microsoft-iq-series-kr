@@ -172,7 +172,7 @@ async def stream_answer(kb: str, question: str, search: str, workiq: str,
         final_report = assess(kb, final_result, status)
         final_report["passed"] = final_report["passed"] and all(s["cited"] for s in final_report["sources"])
         yield event("done", {
-            "kb": kb, "route": route_report, "grounding": grounding,
+            "kb": kb, "route": route_report, "grounding": {key: value for key, value in grounding.items() if key != "calls"},
             "evidence": final_report, "delta_count": len(chunks),
             "reasoning_effort": reasoning_effort,
             "observed_reasoning_efforts": trace["observed_reasoning_efforts"],

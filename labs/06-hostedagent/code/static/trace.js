@@ -1,5 +1,6 @@
 import {node} from "./dom.js";
 import {sourceInfo, referenceContent} from "./references.js";
+import {decisionCalls} from "./decision-view.js";
 export {node} from "./dom.js";
 
 function details(title, value) {
@@ -254,4 +255,36 @@ export function renderTrace(container, trace) {
     container.append(card);
   }
   container.append(node("p", `미해결 KB 인용: ${trace.unresolvedCitations.join(", ") || "없음"}. 본문은 reference에 반환된 텍스트 필드이며 문서 전체나 모델이 사용한 정확한 문장 범위를 뜻하지 않습니다. 길이 제한은 해당 근거에 별도로 표시합니다.`, "small"));
+}
+
+export function renderDecision(container, decision) {
+  const calls = decisionCalls(decision);
+  container.append(node("h3", "5. Decision-1.1 입력 → 출력"));
+  container.append(node("p", "Decision-1.1은 문장을 만들지 않고, 보낸 state와 질문에 확률·점수만 돌려줍니다. 아래는 Agent가 실제로 보낸 요청 본문(state는 JSON 문자열로 전송)과 받은 응답입니다. 인증 토큰은 표시하지 않으며, Web IQ 근거는 이용 약관에 따라 200자만 표시하고 실제 전송 길이를 함께 적습니다.", "small"));
+  if (!calls.length) {
+    container.append(node("p", decision.grounding?.available === false
+      ? `근거 대조 요청을 보내지 못했습니다(${decision.grounding.code}).` : "Decision-1.1에 보낸 요청이 없습니다."));
+    return;
+  }
+  for (const call of calls) {
+    const card = node("article", undefined, "query-card decision-card");
+    card.append(node("h4", call.title), node("p", call.meta, "small"));
+    if (call.rows.length) {
+      const table = node("table");
+      const head = node("tr");
+      for (const label of ["답변 문장 (질문)", "점수 0~4", "가장 가까운 단계"]) head.append(node("th", label));
+      table.append(head);
+      for (const row of call.rows) {
+        const line = node("tr");
+        for (const value of [row.sentence, row.score ?? "—", row.level]) line.append(node("td", value));
+        table.append(line);
+      }
+      const wrapper = node("div", undefined, "table-scroll");
+      wrapper.append(table);
+      card.append(wrapper);
+    }
+    card.append(details("입력 · Decision-1.1 요청 본문 JSON", call.request),
+      details("출력 · Decision-1.1 응답 JSON", call.response ?? "응답 없음"));
+    container.append(card);
+  }
 }

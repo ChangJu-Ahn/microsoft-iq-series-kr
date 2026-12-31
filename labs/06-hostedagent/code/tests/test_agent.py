@@ -458,6 +458,72 @@ class AgentTests(unittest.TestCase):
         report = check("인용 없는 답변입니다.\n모르는 인용입니다.[ref_id:9]", transport)
         self.assertEqual((True, 0, 0), (report["available"], report["checked"], len(calls)))
 
+    def test_grounding_reports_each_decision_request_and_response(self):
+        transport, calls = grounding_transport(lambda claim: 1.2 if claim.startswith("처분") else 3.8)
+        report = check(ANSWER, transport)
+        sent = {tuple(sorted(item["ref_id"] for item in json.loads(json.loads(call.content)["state"])["근거"])):
+                json.loads(call.content) for call in calls}
+        self.assertEqual(2, len(report["calls"]))
+        for call in report["calls"]:
+            body = sent[tuple(call["refs"])]
+            self.assertEqual("decision-1-1", call["request"]["model"])
+            self.assertEqual(json.loads(body["state"]), call["request"]["state"])
+            self.assertEqual(body["questions"], call["request"]["questions"])
+            self.assertEqual(set(body["questions"]), set(call["response"]))
+            self.assertIsInstance(call["seconds"], float)
+        single = next(call for call in report["calls"] if call["refs"] == ["0"])
+        self.assertEqual({"type": "score", "score": 1.2}, single["response"]["c1"])
+
+    def test_displayed_request_keeps_web_iq_evidence_to_200_characters(self):
+        page = "웹 문서 본문 " * 100
+        result = {"activity": [{"id": 6, "knowledgeSourceName": "ks-process-webiq-v2"}],
+                  "references": [{"id": "2", "activitySource": 6, "sourceData": {"content": {"content": page}}}]}
+        transport, calls = grounding_transport(lambda claim: 4.0)
+        report = check("공개 자료에 따르면 그렇습니다.[ref_id:2]", transport, result)
+        sent = json.loads(json.loads(calls[0].content)["state"])["근거"][0]["내용"]
+        shown = report["calls"][0]["request"]["state"]["근거"][0]
+        self.assertEqual(len(page), len(sent))
+        self.assertEqual(page[:200], shown["내용"])
+        self.assertEqual(len(page), shown["전송_길이"])
+
+    def test_failed_request_is_reported_without_response(self):
+        transport, _ = grounding_transport(lambda claim: 4.0, fail_when=lambda body: "Fabric" in body["state"])
+        report = check(ANSWER, transport)
+        failed = next(call for call in report["calls"] if call["refs"] == ["0", "1"])
+        self.assertEqual(({"code": "DecisionError", "http_status": 429}, None), (failed["error"], failed["response"]))
+
+    def test_route_report_includes_decision_request_and_response(self):
+        from decision import route_kb
+        answer = choice("quality", 0.95)
+        transport, calls = decision_transport((200, answer, {}))
+        with patch.dict(os.environ, {"FOUNDRY_PROJECT_ENDPOINT": "https://a.services.ai.azure.com/api/projects/p",
+                                     "DECISION_DEPLOYMENT_NAME": "decision-1-1"}):
+            report = asyncio.run(route_kb("질문", token_provider=token, transport=transport))
+        body = json.loads(calls[0].content)
+        self.assertEqual({"model": "decision-1-1", "state": "질문", "questions": body["questions"]}, report["call"]["request"])
+        self.assertEqual(answer["answers"], report["call"]["response"])
+
+    def test_done_keeps_grounding_summary_without_repeating_calls(self):
+        from main import stream_answer
+
+        async def retrieve(*args, **kwargs):
+            return {"response": [{"content": [{"type": "text", "text": "근거 [ref_id:0]"}]}]}, 200
+
+        async def generate(*args):
+            yield "답변"
+
+        async def ground(answer, result):
+            return {**(await passing_ground(answer, result)), "calls": [{"refs": ["0"]}]}
+
+        async def run():
+            return [c async for c in stream_answer("process", "질문", "s", "", retrieve=retrieve,
+                                                    generate=generate, ground=ground)]
+
+        result = events(asyncio.run(run()))
+        self.assertEqual([{"refs": ["0"]}], next(data for name, data in result if name == "grounding")["calls"])
+        self.assertNotIn("calls", result[-1][1]["grounding"])
+        self.assertEqual(1, result[-1][1]["grounding"]["checked"])
+
 
 if __name__ == "__main__":
     unittest.main()
