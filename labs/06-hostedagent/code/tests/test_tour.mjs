@@ -2,28 +2,30 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {tourSteps, nextTourStep, tourPlacement} from "../static/tour.js";
 
-test("tour follows the ten requested surfaces in order", () => {
+test("tour follows the eleven requested surfaces in order", () => {
   assert.deepEqual(tourSteps.map(step => step.target), [
     "#demo-mail-link", "#demo-foundry-link", "#demo-fabric-link", "#demo-mes-link",
-    "#kb", "#question-entry", "#send", "#sources", ".debug-toggle", '[data-tour="timeline"]'
+    "#kb", "#question-entry", "#send", "#sources", "#grounding", ".debug-toggle", '[data-tour="timeline"]'
   ]);
-  assert.equal(tourSteps.length, 10);
+  assert.equal(tourSteps.length, 11);
   for (const step of tourSteps) {
     assert.ok(step.title.length && step.text.length);
   }
   assert.match(tourSteps[3].text, /외부.*목업/);
-  assert.match(tourSteps[9].text, /겹친|겹치는/);
-  assert.match(tourSteps[9].text, /ID.*순서/);
+  assert.match(tourSteps[8].text, /Decision-1\.1/);
+  assert.match(tourSteps[8].text, /근거 원문/);
+  assert.match(tourSteps[10].text, /겹친|겹치는/);
+  assert.match(tourSteps[10].text, /ID.*순서/);
 });
 
 test("result steps require completed replay, never elapsed timers or partial answers", () => {
   for (const state of ["idle", "running"]) {
-    for (let index = 6; index < 10; index++) assert.equal(nextTourStep(index, state), 6);
+    for (let index = 6; index < 11; index++) assert.equal(nextTourStep(index, state), 6);
   }
   for (let index = 0; index < 6; index++) assert.equal(nextTourStep(index, "idle"), index + 1);
-  for (let index = 6; index < 10; index++) assert.equal(nextTourStep(index, "complete"), index + 1);
+  for (let index = 6; index < 11; index++) assert.equal(nextTourStep(index, "complete"), index + 1);
   assert.throws(() => nextTourStep(-1, "idle"), /단계/);
-  assert.throws(() => nextTourStep(10, "idle"), /단계/);
+  assert.throws(() => nextTourStep(11, "idle"), /단계/);
   assert.throws(() => nextTourStep(6, "failed"), /재생 상태/);
 });
 

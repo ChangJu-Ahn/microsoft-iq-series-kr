@@ -93,9 +93,8 @@ function evidence(report) {
 }
 
 function hideDecisionResults() {
-  if (isDemo) return;
-  $("route").hidden = true;
   $("grounding").hidden = true;
+  if (!isDemo) $("route").hidden = true;
 }
 
 function renderGrounding(report, references) {
@@ -220,7 +219,7 @@ function openCitation(event) {
   card.querySelector("summary").focus({preventScroll: true});
 }
 $("answer").onclick = openCitation;
-if (!isDemo) $("grounding").onclick = openCitation;
+$("grounding").onclick = openCitation;
 $("debug-toggle").onchange = () => { $("debug-panel").hidden = !$("debug-toggle").checked; };
 $("logout").onclick = async () => {
   try {

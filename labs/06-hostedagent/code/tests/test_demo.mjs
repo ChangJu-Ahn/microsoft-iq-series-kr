@@ -18,6 +18,7 @@ test("all-KS validation rejects a completed response missing a final source cita
       events: [
         {name: "trace", data: {references: sources.map((source, id) => ({id: String(id), source: source.name}))}},
         {name: "delta", data: {text: sources.map((_, id) => `[ref_id:${id}]`).join(" ")}},
+        {name: "grounding", data: {available: true, checked: 1, supported: 1, flagged: [], unchecked: 0}},
         {name: "done", data: {reasoning_effort: "medium", retrieval_seconds: 1,
           trace_metrics: {}, evidence: {passed: true, sources}}}
       ]
@@ -53,6 +54,8 @@ test("the public recording contains exactly two real, complete Medium runs per K
     assert.ok(item.events.some(event => event.name === "trace" && event.data.references.length));
     assert.ok(item.events.some(event => event.name === "delta" && event.data.text));
     assert.ok(!item.events.some(event => event.name === "error"));
+    const grounding = item.events.find(event => event.name === "grounding")?.data;
+    assert.ok(grounding?.available && grounding.checked > 0, "recorded Decision-1.1 grounding result");
     assert.equal(recordingFor(data, item), item);
   }
 });

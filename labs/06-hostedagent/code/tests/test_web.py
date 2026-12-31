@@ -182,11 +182,13 @@ class WebTests(unittest.TestCase):
         html = self.client.get("/").text
         for pattern in (r'<option value="auto"[^>]*>자동 선택 · Decision-1.1</option>',
                         r'<option value="ontology"[^>]*>Fabric IQ 온톨로지 · 관계 조회 / 1개 소스</option>',
-                        r'<[^>]+id="route"[^>]*>', r'<[^>]+id="grounding"[^>]*>', r'<section[^>]+data-kb="ontology"[^>]*>'):
+                        r'<[^>]+id="route"[^>]*>', r'<section[^>]+data-kb="ontology"[^>]*>'):
             tag = re.search(pattern, html)
             self.assertIsNotNone(tag, pattern)
             self.assertIn("data-live-only", tag.group(0), pattern)
         self.assertIn('<option value="process" selected>', html)
+        grounding = re.search(r'<[^>]+id="grounding"[^>]*>', html).group(0)
+        self.assertNotIn("data-live-only", grounding)
 
     def test_knowledge_context_is_a_sidebar_not_an_exclusive_tab(self):
         response = self.client.get("/")

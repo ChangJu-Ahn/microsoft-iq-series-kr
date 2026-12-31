@@ -14,7 +14,7 @@ export function validateDemo(data) {
     if (questions.has(key)) invalid();
     questions.add(key);
     const events = item.events;
-    if (events.some(event => !["status", "evidence", "trace", "delta", "done"].includes(event.name) || !event.data) ||
+    if (events.some(event => !["status", "evidence", "trace", "delta", "grounding", "done"].includes(event.name) || !event.data) ||
         events.filter(event => event.name === "done").length !== 1 ||
         events.at(-1)?.name !== "done" ||
         !events.some(event => event.name === "trace" && Array.isArray(event.data.references)) ||

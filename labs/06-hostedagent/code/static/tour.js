@@ -32,6 +32,10 @@ export const tourSteps = [
     text: "소스별 배지와 아래 답변을 함께 보세요. 공정은 3개, 품질은 4개 KS가 실제로 인용된 기록입니다. 문장 옆 출처 배지를 누르면 해당 검색 본문이 펼쳐집니다. 반환 근거 수와 최종 인용 수는 서로 다릅니다."
   },
   {
+    target: "#grounding", title: "답변을 근거 원문과 대조한 결과",
+    text: "AI 답변을 그대로 믿어도 될까요? Decision-1.1이 출처가 달린 문장마다 인용한 근거 원문에 그 사실이 실제로 있는지 대조했습니다. 확인되지 않는 문장이 있으면 목록의 출처 배지를 눌러 근거 카드와 직접 비교하세요. 근거와 대조할 뿐 근거 자체가 사실인지는 판단하지 않습니다."
+  },
+  {
     target: ".debug-toggle", title: "Foundry IQ 실행 기록 열기",
     text: "체크박스를 켜면 같은 응답에서 파싱한 계획·검색·근거 연결을 볼 수 있습니다. 추가 API 호출이나 비용은 없습니다. ‘다음’을 누를 때도 기록 패널을 펼쳐 드립니다."
   },
@@ -40,6 +44,7 @@ export const tourSteps = [
     text: "실행 타임라인과 아래 ‘계획 → 검색 → 답변 합성’을 비교하세요. Fan-out 배지는 조회의 시작·종료 시간이 겹친 활동을 표시합니다. 활동 ID는 실행 순서가 아니며, 동일 소스 추가 호출도 무조건 재검색 루프는 아닙니다."
   }
 ];
+const lastStep = tourSteps.length - 1;
 
 export function nextTourStep(index, replayState) {
   if (!Number.isInteger(index) || index < 0 || index >= tourSteps.length) throw new Error("잘못된 가이드 단계입니다.");
@@ -129,8 +134,8 @@ export function initTour() {
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
     $("tour-announcement").textContent = completed
-      ? "가이드를 마쳤습니다. 다른 KB의 질문도 체험하거나 ‘10단계 가이드 다시 보기’로 돌아올 수 있습니다."
-      : "가이드를 닫았습니다. 언제든 ‘10단계 가이드 다시 보기’로 시작할 수 있습니다.";
+      ? `가이드를 마쳤습니다. 다른 KB의 질문도 체험하거나 ‘${tourSteps.length}단계 가이드 다시 보기’로 돌아올 수 있습니다.`
+      : `가이드를 닫았습니다. 언제든 ‘${tourSteps.length}단계 가이드 다시 보기’로 시작할 수 있습니다.`;
     try { localStorage.setItem(storageKey, "seen"); }
     catch (error) { storageWarning(error); }
     if (returnFocus?.isConnected && !returnFocus.disabled) returnFocus.focus({preventScroll: true});
@@ -144,7 +149,7 @@ export function initTour() {
     }
     index = next >= 7 && replayState !== "complete" ? 6 : next;
     clearHighlights();
-    if (index === 9) {
+    if (index === lastStep) {
       $("debug-toggle").checked = true;
       $("debug-toggle").dispatchEvent(new Event("change"));
     }
@@ -162,14 +167,14 @@ export function initTour() {
     $("tour-description").textContent = step.text;
     $("tour-prev").disabled = index === 0;
     $("tour-next").disabled = index === 6 && replayState !== "complete";
-    $("tour-next").textContent = index === 9 ? "가이드 마치기 ✓" : "다음 →";
+    $("tour-next").textContent = index === lastStep ? "가이드 마치기 ✓" : "다음 →";
     $("tour-hint").textContent = index < 4
       ? "새 탭에서 둘러본 뒤 이 탭으로 돌아와 ‘다음’을 누르세요. 지금 열지 않고 넘어가도 됩니다."
       : index === 6
         ? replayState === "running" ? "재생 중입니다. 중지하면 다시 재생할 수 있습니다."
           : replayState === "complete" ? "현재 질문의 완성된 응답이 있습니다. 다음 단계로 이동할 수 있습니다."
             : "응답 재생 버튼을 눌러야 다음 단계로 이동합니다."
-        : index === 9
+        : index === lastStep
           ? document.querySelector("#debug-content .fan-out-badge")
             ? "이 기록에는 시간이 겹친 조회가 있습니다. 아래 계획 패스도 스크롤해서 확인하세요. 현재 재생 속도가 아닌 기록 당시 측정값입니다."
             : "이 기록에는 Fan-out 배지가 없습니다. 배지가 없다는 이유만으로 직렬 실행이라고 단정하지 않습니다."
@@ -180,7 +185,7 @@ export function initTour() {
         highlight($("response"));
         highlight(document.querySelector("#answer .citation"));
       }
-      if (index === 9) highlight(document.querySelector("#debug-content .execution-pass"));
+      if (index === lastStep) highlight(document.querySelector("#debug-content .execution-pass"));
       const top = target.getBoundingClientRect().top + scrollY - 60;
       window.scrollTo({top: Math.max(0, top), behavior: "instant"});
       position();
@@ -196,6 +201,7 @@ export function initTour() {
     showStep(0);
   }
 
+  $("tour-start").textContent = `${tourSteps.length}단계 가이드 다시 보기`;
   $("tour-start").hidden = false;
   $("tour-start").onclick = start;
   $("tour-close").onclick = () => close();
@@ -215,7 +221,7 @@ export function initTour() {
     } else showStep(index, false);
   }).observe(questionDialog, {attributes: true, attributeFilter: ["open"]});
   $("debug-toggle").addEventListener("change", () => {
-    if (active && index === 9 && !$("debug-toggle").checked) showStep(8);
+    if (active && index === lastStep && !$("debug-toggle").checked) showStep(lastStep - 1);
   });
   window.addEventListener("scroll", schedulePosition, {passive: true});
   window.addEventListener("resize", schedulePosition);
